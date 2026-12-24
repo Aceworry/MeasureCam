@@ -222,7 +222,14 @@ class ZoomDialView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = resolveSize(dp(220f).toInt(), widthMeasureSpec)
+        val maxPreferredW = resources.getDimensionPixelSize(com.measurecam.R.dimen.zoom_dial_max_width)
+        val measuredW = MeasureSpec.getSize(widthMeasureSpec)
+        val desiredW = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            minOf(measuredW, maxPreferredW)
+        } else {
+            minOf(dp(300f).toInt(), maxPreferredW)
+        }
+        val w = resolveSize(desiredW, widthMeasureSpec).coerceAtMost(maxPreferredW)
         val h = resolveSize(dp(80f).toInt(), heightMeasureSpec)
         setMeasuredDimension(w, h)
     }

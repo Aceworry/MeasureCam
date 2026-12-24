@@ -4,28 +4,45 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="2dp"
-    android:paddingBottom="2dp">
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <!-- 索引 0 固定为拖动手柄，与 WorkflowInstrumentation.templateOrderChecks 契约一致 -->
+    <ImageView
+        android:id="@+id/btn_drag"
+        style="@style/IconActionButton"
+        android:contentDescription="@string/drag_order_desc"
+        android:src="@drawable/ic_drag_handle" />
 
     <EditText
         android:id="@+id/et_label"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:background="@drawable/bg_value_box"
         android:hint="@string/field_label"
         android:importantForAutofill="no"
         android:inputType="text"
         android:maxLines="1"
-        android:textSize="15sp" />
+        android:minHeight="44dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_hint"
+        android:textSize="@dimen/text_body" />
 
-    <TextView
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_format"
+        style="@style/CompactOutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:text="@string/field_format" />
+
+    <ImageButton
         android:id="@+id/btn_remove"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="@string/remove_glyph"
-        android:textColor="@color/text_secondary"
-        android:textSize="16sp" />
+        style="@style/IconActionButton"
+        android:contentDescription="@string/action_delete"
+        android:src="@drawable/ic_close" />
 
 </LinearLayout>

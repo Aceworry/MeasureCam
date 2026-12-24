@@ -3,14 +3,33 @@
     <color name="brand">#FF1B6B4A</color>
     <color name="brand_dark">#FF124D35</color>
     <color name="brand_soft">#E9F3ED</color>
+    <color name="brand_border">#2E1B6B4A</color>
+
+    <color name="danger">#C62828</color>
+    <color name="danger_soft">#FDECEC</color>
+    <color name="warning">#9A5B00</color>
+    <color name="warning_soft">#FFF6E5</color>
+
     <color name="chip_bg">#66000000</color>
+    <color name="chip_stroke">#33FFFFFF</color>
     <color name="chip_bg_active">#FF1B6B4A</color>
+    <color name="camera_action_bg">#80121C17</color>
+    <color name="camera_action_stroke">#4DFFFFFF</color>
+
     <color name="watermark_bg">#B3000000</color>
     <color name="watermark_text">#FFFFFFFF</color>
     <color name="white">#FFFFFFFF</color>
+
     <color name="text_primary">#172D23</color>
-    <color name="text_secondary">#65766C</color>
+    <color name="text_secondary">#5E7066</color>
+    <color name="text_hint">#84948B</color>
+
     <color name="surface">#FFFFFFFF</color>
     <color name="page_background">#F3F6F4</color>
+    <color name="preview_backdrop">#E8EEEA</color>
     <color name="divider">#DFE7E1</color>
+
+    <color name="input_bg">#F1F4F2</color>
+    <color name="input_bg_focused">#E8F2EC</color>
+    <color name="input_stroke">#D3DDD7</color>
 </resources>

@@ -10,6 +10,10 @@
     <string name="quick_save">保存</string>
     <string name="cancel">取消</string>
     <string name="ok">确定</string>
+    <string name="apply">应用</string>
+    <string name="retry">重试</string>
+    <string name="reload">重新加载</string>
+    <string name="back">返回</string>
     <string name="action_gallery">相册</string>
     <string name="action_new">新建</string>
     <string name="action_delete">删除</string>
@@ -20,11 +24,21 @@
     <string name="fill_hint">回车跳下一格，最后一格回车直接保存</string>
     <string name="reuse_last">沿用上次数值</string>
     <string name="saved_toast">已保存到相册</string>
+    <string name="saved_chainage_toast">已保存 · %1$s</string>
+    <string name="capture_discarded">已放弃这张</string>
+    <string name="capture_failed">拍摄失败：%1$s</string>
+    <string name="capture_read_failed">读取照片失败</string>
+    <string name="capture_save_failed">保存失败</string>
     <string name="saving">保存中…</string>
+    <string name="settings_saved_toast">设置已保存 · %1$s</string>
+    <string name="watermark_preview_drag_desc">水印预览，可拖动调整模板位置</string>
 
     <string name="no_field">当前模板没有数值字段，请先到模板管理里添加</string>
 
     <string name="err_number">请输入数字</string>
+    <string name="err_chainage_invalid">请输入有效桩号，例如 K0+350</string>
+    <string name="err_chainage_limit">上次桩号 %1$s，单次推进不能超过 %2$d 米</string>
+    <string name="err_advance_limit">请输入大于 0 的整数米数</string>
     <string name="no_last_values">还没有上次数值</string>
     <string name="reused_count">已填入 %1$d 项</string>
     <string name="reuse_nothing_empty">没有空格可填</string>
@@ -43,6 +57,15 @@
     <string name="type_decimal">小数</string>
     <string name="type_integer">整数</string>
     <string name="type_text">文本</string>
+    <string name="value_count_fmt">%1$d 值</string>
+    <string name="template_unnamed">未命名</string>
+    <string name="template_default_name">模板 %1$d</string>
+    <string name="template_default_category">默认分类</string>
+    <string name="template_default_sticky">项目名称</string>
+    <string name="template_default_field">读数</string>
+    <string name="template_empty">还没有可用模板\n点右下角「新建」创建第一套测量模板</string>
+    <string name="template_action_edit">编辑模板</string>
+    <string name="template_action_delete">删除模板</string>
 
     <string name="category_add">添加分类</string>
     <string name="category_name_hint">分类名称（如 基平台）</string>
@@ -58,17 +81,27 @@
 
     <string name="perm_camera_title">需要相机权限</string>
     <string name="perm_camera_msg">拍照记录需要相机权限。请到系统设置里允许「图数相机」使用相机，返回后会自动恢复取景。</string>
+    <string name="camera_status_permission">未授予相机权限，授权后自动恢复取景</string>
+    <string name="camera_status_error">相机启动失败，请检查是否被其他应用占用后重试</string>
     <string name="action_go_settings">去设置</string>
     <string name="action_exit">退出</string>
 
     <string name="chainage_note_gps">桩号已按 GPS 位移 +%1$.1f m 推算，可直接回车</string>
     <string name="chainage_note_step">GPS 位移不可用，按步长 +%1$.0f m 推算</string>
     <string name="chainage_note_same">位移 %1$.1f m 过小，沿用上次桩号</string>
+    <string name="chainage_note_capped">%1$s。本次推进已限制在 %2$d 米以内。</string>
     <string name="chainage_first">首次录入，请手填桩号（如 K0+350），之后自动递增</string>
 
     <string name="record_empty">还没有记录\n拍完照片，或点下方「导入」把相册里已有的照片加进来</string>
+    <string name="record_empty_import_action">导入已有照片</string>
     <string name="record_export">导出记录</string>
+    <string name="record_export_title">导出 %1$d 条记录</string>
+    <string name="record_export_zip">照片 + CSV（ZIP）</string>
+    <string name="record_export_csv">仅 CSV</string>
+    <string name="record_export_photo_count">\n已打包 %1$d 张成片</string>
+    <string name="record_export_missing">\n缺少 %1$d 个照片文件，详见包内清单。</string>
     <string name="record_no_data">没有可导出的记录</string>
+    <string name="record_move_fmt">位移 %1$.1fm</string>
     <string name="export_ok">已导出 %1$d 条记录\n%2$s</string>
     <string name="export_fail">导出失败</string>
     <string name="export_share">分享</string>
@@ -90,10 +123,13 @@
     <string name="edit_preview_desc">成片预览</string>
     <string name="edit_hint">拖动预览图中的水印可微调位置。保存后更新相册里的照片。</string>
     <string name="edit_save">保存修改</string>
-    <string name="edit_add_field">＋ 添加一行数值</string>
+    <string name="edit_add_field">添加一行数值</string>
+    <string name="edit_measure_section">测量数值</string>
     <string name="edit_sticky_section">常驻信息</string>
+    <string name="edit_watermark_section">水印位置与样式</string>
     <string name="edit_watermark_pos">水印位置</string>
     <string name="edit_watermark_size">水印字号</string>
+    <string name="edit_custom_pos_fmt">自定义 · %1$.0f%% / %2$.0f%%</string>
     <string name="edit_no_category">未分类</string>
     <string name="edit_no_fields">还没有数值，点下面加一行</string>
     <string name="edit_no_sticky">没有常驻信息</string>
@@ -126,6 +162,7 @@
     <string name="filter_category">筛选分类</string>
     <string name="filter_period">筛选拍摄日期</string>
     <string name="filter_reset">重置</string>
+    <string name="filter_reset_action">重置筛选</string>
     <string name="record_no_match">没有符合条件的记录\n试试更换关键词，或重置筛选</string>
     <string name="record_export_filtered">导出筛选结果</string>
     <string name="delete_visible_records">删除当前筛选结果</string>
@@ -146,20 +183,72 @@
     <string name="camera_start_failed">相机初始化失败，请返回应用重试</string>
     <string name="edit_saving_wait">正在保存，请稍候</string>
     <string name="watermark_settings">设置</string>
+    <string name="watermark_settings_title">水印设置</string>
+    <string name="photo_watermark_settings_title">照片水印样式</string>
     <string name="watermark_weather_settings">水印样式与天气设置</string>
-    <string name="drag_order_hint">长按 ☰ 拖动排序；点击 ☰ 可逐项移动。格式可分别设置标签和数值。</string>
+    <string name="drag_order_hint">长按手柄拖动排序；点击手柄可逐项移动。格式可分别设置标签和数值。</string>
+    <string name="drag_order_desc">长按拖动排序；点击可上移或下移</string>
+    <string name="drag_order_title">调整顺序</string>
+    <string name="drag_move_up">上移一项</string>
+    <string name="drag_move_down">下移一项</string>
     <string name="field_format">格式</string>
+    <string name="field_format_title">%1$s · 单项格式</string>
     <string name="photo_watermark_style">水印样式</string>
-    <string name="template_library_hint">为不同工序保存字段、样式与排序
-点选卡片即可编辑模板</string>
+    <string name="template_library_hint">为不同工序保存字段、样式与排序\n点选卡片即可编辑模板</string>
     <string name="template_actions">模板操作</string>
     <string name="template_in_use">当前使用</string>
-    <string name="template_edit_link">编辑模板  ›</string>
+    <string name="template_edit_link">编辑模板</string>
     <string name="template_basics">基本信息</string>
     <string name="template_auto_info">自动信息</string>
     <string name="template_count">%1$d 套模板</string>
-    <string name="label_advance_limit">单次推进上限（米）</string>
+    <string name="label_advance_limit">单次推进上限（m）</string>
     <string name="gallery_preview_title">查看照片</string>
     <string name="gallery_image_unavailable">无法读取这张照片，请返回后重新选择。</string>
     <string name="gallery_records_fallback">当前系统无法打开图库或照片选择器，已打开拍摄记录。</string>
+
+    <!-- 预警范围 -->
+    <string name="range_unset">预警范围 · 未设置</string>
+    <string name="range_fmt">预警范围 · %1$s ～ %2$s</string>
+    <string name="range_unlimited">不限</string>
+    <string name="range_low">下限</string>
+    <string name="range_high">上限</string>
+    <string name="range_dialog_title">%1$s · 预警范围</string>
+    <string name="range_dialog_message">范围包含端点。留空表示该端不限。超范围或相较前值变化达 10 倍时会提醒核实。</string>
+    <string name="range_err_invalid">请输入有效数值</string>
+    <string name="range_err_order">上限不能小于下限</string>
+    <string name="reading_confirm_title">请核实以下读数</string>
+    <string name="reading_confirm_save">核实并保存</string>
+    <string name="reading_confirm_back">返回修改</string>
+
+    <!-- 样式弹窗 -->
+    <string name="style_preview_label">样式放大预览</string>
+    <string name="style_preview_desc">水印样式实时预览</string>
+    <string name="style_hint_template">当前模板在取景页可直接拖动水印。样式与位置用于之后拍摄的照片。</string>
+    <string name="style_hint_photo">仅修改这张照片的样式；天气沿用拍摄时的快照</string>
+    <string name="style_section_colors">颜色</string>
+    <string name="style_section_size">透明度与大小</string>
+    <string name="style_section_system">系统信息</string>
+    <string name="style_color_theme">主题颜色</string>
+    <string name="style_color_bg">水印背景</string>
+    <string name="style_color_text">默认文字</string>
+    <string name="style_color_fg">文字颜色</string>
+    <string name="style_color_highlight">文字底色</string>
+    <string name="style_color_default">默认</string>
+    <string name="style_color_custom">自定义颜色</string>
+    <string name="style_color_custom_hint">输入 HEX 色值，例如 #FF8800</string>
+    <string name="style_color_custom_err">请输入 # 和 6 位十六进制颜色</string>
+    <string name="style_color_reset">恢复默认 / 无底色</string>
+    <string name="style_bg_opacity">背景透明度</string>
+    <string name="style_scale">水印大小</string>
+    <string name="style_weather_toggle">显示天气</string>
+    <string name="style_weather_desc">按定位获取天气与温度，随拍照保存。需要定位和网络；无有效缓存时显示未获取。</string>
+    <string name="style_weather_license_note">天气数据来自 MET Norway 区域预报，非现场实测。CC BY 4.0；启用时发送约 1 公里精度的位置。</string>
+    <string name="style_weather_license_btn">天气数据来源与许可</string>
+    <string name="style_target_value">数值 / 内容</string>
+    <string name="style_target_label">标签文字</string>
+    <string name="style_weight_default">默认粗细</string>
+    <string name="style_weight_normal">普通</string>
+    <string name="style_weight_bold">加粗</string>
+    <string name="style_underline">下划线</string>
+    <string name="style_restore_default">恢复默认</string>
 </resources>

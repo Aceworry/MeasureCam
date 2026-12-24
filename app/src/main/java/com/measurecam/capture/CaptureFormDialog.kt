@@ -5,25 +5,19 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
-import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
-import com.measurecam.util.ReadingChecks
-import com.measurecam.util.Chainage
-import com.measurecam.widget.ReadingDialogs
 import com.measurecam.R
 import com.measurecam.data.CaptureTemplate
 import com.measurecam.data.FieldDef
@@ -31,17 +25,18 @@ import com.measurecam.data.FieldType
 import com.measurecam.data.MeasureCategory
 import com.measurecam.databinding.DialogCaptureFormBinding
 import com.measurecam.databinding.ItemMeasureFieldBinding
+import com.measurecam.ui.applyFieldInputType
+import com.measurecam.ui.applySelectAllOnTap
+import com.measurecam.ui.createSelectableChip
+import com.measurecam.ui.dp
+import com.measurecam.util.Chainage
+import com.measurecam.util.ReadingChecks
+import com.measurecam.widget.ReadingDialogs
 
 /**
  * 拍完立刻弹出的速录面板。
- *
- * 速度是这里唯一的设计目标：
- *  1. 弹出即聚焦第一格，键盘自动起，不用再点一下
- *  2. 每格 setSelectAllOnFocus，直接输新值就把旧值盖掉
- *  3. 回车跳下一格，末格回车直接保存
- *  4. 快速填入上次数值，连续测点只需改变化的那一格
- *  5. 面板内可直接换分类，已填的值不会丢
- *  6. 桩号按 GPS 位移自动预填，通常直接回车
+ * 保持极速录入路径：自动聚焦第一格、点击全选覆盖、回车跳格、末格回车保存、
+ * 面板内切换分类保留已填值、桩号自动预填并校验推进上限。
  */
 class CaptureFormDialog(
     context: Context,
@@ -61,7 +56,7 @@ class CaptureFormDialog(
     private val categories: List<MeasureCategory> = template.activeCategories()
     private var category: MeasureCategory =
         categories.firstOrNull { it.id == initialCategoryId } ?: categories.firstOrNull()
-        ?: MeasureCategory(name = "默认分类")
+        ?: MeasureCategory(name = context.getString(R.string.template_default_category))
 
     /** 当前分类里的输入框，按屏幕顺序展开（多值字段会有多格） */
     private val editors = ArrayList<EditText>()
@@ -78,8 +73,10 @@ class CaptureFormDialog(
         setCanceledOnTouchOutside(false)
         setOnDismissListener { if (!confirmed) onCancelled() }
         window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        binding.scrollFields.maxHeight =
-            (context.resources.displayMetrics.heightPixels * 0.50f).toInt()
+
+        val maxScrollH = (context.resources.displayMetrics.heightPixels * 0.44f).toInt()
+            .coerceIn(context.dp(160), context.dp(420))
+        binding.scrollFields.maxHeight = maxScrollH
 
         binding.btnSave.setOnClickListener { confirm() }
         binding.btnCancel.setOnClickListener {
@@ -92,8 +89,6 @@ class CaptureFormDialog(
         rebuildFields()
     }
 
-    // ---------------- 分类切换 ----------------
-
     private fun buildCategoryChips() {
         if (categories.size <= 1) {
             binding.scrollCategory.visibility = ViewGroup.GONE
@@ -102,50 +97,32 @@ class CaptureFormDialog(
         binding.scrollCategory.visibility = ViewGroup.VISIBLE
         binding.categoryRow.removeAllViews()
 
-        categories.forEach { c ->
-            val chip = TextView(context).apply {
-                text = c.name
-                setTextColor(ContextCompat.getColor(context, R.color.white))
-                textSize = 13f
-                val h = dp(12)
-                val v = dp(6)
-                setPadding(h, v, h, v)
-                background = ContextCompat.getDrawable(context, R.drawable.bg_chip)
-                isSelected = c.id == category.id
-                maxLines = 1
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(8) }
-            }
+        categories.forEach { cat ->
+            val chip = context.createSelectableChip(cat.name, cat.id == category.id)
             chip.setOnClickListener {
-                if (c.id == category.id) return@setOnClickListener
+                if (cat.id == category.id) return@setOnClickListener
                 collectTyped()
-                category = c
+                category = cat
                 buildCategoryChips()
                 rebuildFields()
             }
             binding.categoryRow.addView(chip)
         }
 
-        // 当前分类可能排在后面（排水沟/截流沟），横条要把它滑进可视区
-        val active = binding.categoryRow.getChildAt(
-            categories.indexOfFirst { it.id == category.id }.coerceAtLeast(0)
-        )
-        active?.post {
-            binding.scrollCategory.smoothScrollTo((active.left - dp(12)).coerceAtLeast(0), 0)
+        val activeIndex = categories.indexOfFirst { it.id == category.id }.coerceAtLeast(0)
+        binding.categoryRow.getChildAt(activeIndex)?.post {
+            val active = binding.categoryRow.getChildAt(activeIndex) ?: return@post
+            binding.scrollCategory.smoothScrollTo(
+                (active.left - context.dp(12)).coerceAtLeast(0), 0
+            )
         }
     }
 
-    // ---------------- 字段渲染 ----------------
-
-    /** 先采集当前屏上的值，再按新分类重建 */
     private fun rebuildFields() {
         binding.fieldsContainer.removeAllViews()
         editors.clear()
 
         binding.tvTitle.text = context.getString(R.string.fill_title_cat, category.name)
-        // 分类没有桩号字段时（比如钢丝网格），桩号推算提示就没意义了
         binding.tvHint.text = if (category.chainageField() == null) {
             context.getString(R.string.fill_hint)
         } else {
@@ -162,14 +139,14 @@ class CaptureFormDialog(
             row.tvUnit.text = field.unit
 
             val raw = typed[field.id]
-                ?: (if (field.isChainage() && chainagePrefill.isNotBlank()) {
+                ?: if (field.isChainage() && chainagePrefill.isNotBlank()) {
                     chainagePrefill
                 } else {
                     field.defaultValue
-                })
+                }
             val values = field.splitValue(raw)
-
             val slots = field.slots()
+
             for (i in 0 until slots) {
                 val et = makeEditor(field, i, slots)
                 et.doAfterTextChanged { et.error = warning(field, i, it.toString()) }
@@ -181,7 +158,6 @@ class CaptureFormDialog(
             binding.fieldsContainer.addView(row.root)
         }
 
-        // 焦点链要在所有输入框都建好之后才能串起来
         flat.forEachIndexed { index, (_, et) ->
             et.imeOptions = if (index == flat.lastIndex) {
                 EditorInfo.IME_ACTION_DONE
@@ -195,9 +171,7 @@ class CaptureFormDialog(
                     else -> false
                 }
             }
-            // 物理键盘回车必须从 key 事件这一层吃掉。
-            // 只靠 setOnEditorActionListener 不行：TextView 会先自己做一次"焦点前进"，
-            // 再抛一次 editor action，结果一次回车跳两格。
+            // 物理回车从 key 事件层拦截，防止 TextView 先默认跳格再触发 editor action 导致连跳两格。
             et.setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
                     if (event.action == KeyEvent.ACTION_DOWN) {
@@ -213,8 +187,6 @@ class CaptureFormDialog(
             editors.add(et)
         }
 
-        // 面板内切换分类时，字段是重建的，焦点必须重新给到第一格。
-        // 否则键盘还在但按键没有落点，会出现"打字没反应"。
         if (isShowing) {
             val first = editors.firstOrNull()
             first?.post {
@@ -228,60 +200,40 @@ class CaptureFormDialog(
 
     private fun makeEditor(field: FieldDef, index: Int, slots: Int): EditText =
         EditText(context).apply {
-            inputType = when (if (field.isChainage()) FieldType.TEXT else field.type) {
-                FieldType.DECIMAL ->
-                    InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-                FieldType.INTEGER -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-                FieldType.TEXT -> InputType.TYPE_CLASS_TEXT
-            }
+            applyFieldInputType(if (field.isChainage()) FieldType.TEXT else field.type)
             isSingleLine = true
             maxLines = 1
-            textSize = 18f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(R.dimen.text_title_sm))
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-            setHintTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            setHintTextColor(ContextCompat.getColor(context, R.color.text_hint))
             setSelectAllOnFocus(true)
-            // setSelectAllOnFocus 只在"面板刚打开"和"焦点导航"时生效。手指点回来时，
-            // ACTION_DOWN 触发的全选会紧接着被 ACTION_UP 重定位光标取消，新输的内容
-            // 就接在旧值后面——实测把 K0+021 改一下变成了 K0+021K3+800。
-            //
-            // 所以点完再补一次：只要落成"光标态"（没选中任何字符）就全选。
-            // 已经全选着的不动，免得连点两下反而把选区弄丢。
-            setOnTouchListener { v, event ->
-                if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    v.post {
-                        if (selectionStart == selectionEnd && text.isNotEmpty()) {
-                            setSelection(0, text.length)
-                        }
-                    }
-                }
-                false
-            }
-            setPadding(dp(2), dp(8), dp(2), dp(8))
+            applySelectAllOnTap()
+            minHeight = context.dp(44)
+            background = ContextCompat.getDrawable(context, R.drawable.bg_value_box)
+            setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
             if (slots > 1) {
-                hint = if (index == 0) "①" else if (index == 1) "②" else "③"
-                gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { if (index > 0) marginStart = dp(6) }
-                background = ContextCompat.getDrawable(context, R.drawable.bg_value_box)
+                hint = context.getString(R.string.edit_value_index, index + 1)
+                gravity = Gravity.CENTER
             } else {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                hint = context.getString(R.string.edit_field_value_hint)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                if (index > 0) marginStart = context.dp(6)
             }
         }
-
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), context.resources.displayMetrics
-        ).toInt()
 
     private fun collectTyped() {
         val fields = category.activeFields()
         var cursor = 0
         fields.forEach { field ->
             val slots = field.slots()
-            val parts = ArrayList<String>()
+            val parts = ArrayList<String>(slots)
             for (i in 0 until slots) {
-                val et = editors.getOrNull(cursor + i)
-                parts.add(et?.text?.toString()?.trim().orEmpty())
+                parts.add(editors.getOrNull(cursor + i)?.text?.toString()?.trim().orEmpty())
             }
             cursor += slots
             typed[field.id] = field.joinValues(parts)
@@ -293,10 +245,6 @@ class CaptureFormDialog(
         if (next != null) next.requestFocus() else confirm()
     }
 
-    /**
-     * 回车防重复触发。物理键盘回车会先走 TextView 默认的焦点前进再抛 editor action，
-     * 软键盘的"下一项/完成"只抛 action。这里把 220ms 内的第二次动作吃掉。
-     */
     private fun advanceOnce(action: () -> Unit) {
         val now = SystemClock.uptimeMillis()
         if (now - lastAdvanceAt < 220L) return
@@ -318,8 +266,9 @@ class CaptureFormDialog(
                 val parts = field.splitValue(stored)
                 for (i in 0 until slots) {
                     val et = editors.getOrNull(cursor + i)
-                    if (et != null && et.text.isNullOrBlank() && parts.getOrElse(i) { "" }.isNotBlank()) {
-                        et.setText(parts[i])
+                    val candidate = parts.getOrElse(i) { "" }
+                    if (et != null && et.text.isNullOrBlank() && candidate.isNotBlank()) {
+                        et.setText(candidate)
                         filled++
                     }
                 }
@@ -346,23 +295,28 @@ class CaptureFormDialog(
         val warnings = mutableListOf<String>()
         val values = LinkedHashMap<String, String>()
         var cursor = 0
+
         for (field in category.activeFields()) {
             val slots = field.slots()
-            val v = typed[field.id].orEmpty().trim()
-            if (!field.isChainage() && v.isNotEmpty() && !accepts(field.type, v)) {
+            val rawValue = typed[field.id].orEmpty().trim()
+            if (!field.isChainage() && rawValue.isNotEmpty() && !accepts(field.type, rawValue)) {
                 val target = editors.getOrNull(cursor)
                 target?.error = context.getString(R.string.err_number)
                 target?.requestFocus()
                 Toast.makeText(context, R.string.err_number, Toast.LENGTH_SHORT).show()
                 return
             }
-            if (field.isChainage() && template.autoChainage && v.isNotBlank()) {
-                val metres = Chainage.parse(v)
+            if (field.isChainage() && template.autoChainage && rawValue.isNotBlank()) {
+                val metres = Chainage.parse(rawValue)
                 val limit = template.advanceLimit()
                 val error = when {
-                    metres == null -> "请输入有效桩号，例如 K0+350"
+                    metres == null -> context.getString(R.string.err_chainage_invalid)
                     lastChainage != null && Chainage.exceedsLimit(lastChainage, metres, limit) ->
-                        "上次桩号 " + Chainage.format(lastChainage) + "，单次推进不能超过 $limit 米"
+                        context.getString(
+                            R.string.err_chainage_limit,
+                            Chainage.format(lastChainage),
+                            limit
+                        )
                     else -> null
                 }
                 if (error != null) {
@@ -371,15 +325,16 @@ class CaptureFormDialog(
                     return
                 }
             }
-            field.splitValue(v).forEachIndexed { i, raw ->
-                warning(field, i, raw)?.let { reason ->
-                    val label = if (slots == 1) field.label else field.label + "（" + (i + 1) + "）"
-                    warnings.add("$label $raw " + field.unit + " · $reason")
+            field.splitValue(rawValue).forEachIndexed { i, slotVal ->
+                warning(field, i, slotVal)?.let { reason ->
+                    val label = if (slots == 1) field.label else "${field.label}（${i + 1}）"
+                    warnings.add("$label $slotVal ${field.unit} · $reason")
                 }
             }
             cursor += slots
-            values[field.id] = v
+            values[field.id] = rawValue
         }
+
         ReadingDialogs.confirm(context, warnings) {
             if (!confirmed) {
                 confirmed = true
@@ -390,18 +345,22 @@ class CaptureFormDialog(
     }
 
     private fun accepts(type: FieldType, raw: String): Boolean = when (type) {
-        // 多值字段存的是 "3.0/3.2"，逐段校验
-        FieldType.DECIMAL -> raw.split("/").all { it.isBlank() || it.trim().toDoubleOrNull()?.isFinite() == true }
-        FieldType.INTEGER -> raw.split("/").all { it.isBlank() || it.trim().toLongOrNull() != null }
+        FieldType.DECIMAL -> raw.split("/").all {
+            it.isBlank() || it.trim().toDoubleOrNull()?.isFinite() == true
+        }
+        FieldType.INTEGER -> raw.split("/").all {
+            it.isBlank() || it.trim().toLongOrNull() != null
+        }
         FieldType.TEXT -> true
     }
 
     fun showForm() {
         show()
         val dm = context.resources.displayMetrics
+        val maxWidth = context.resources.getDimensionPixelSize(R.dimen.dialog_max_width)
         window?.apply {
             setLayout(
-                (dm.widthPixels * 0.94f).toInt(),
+                minOf((dm.widthPixels * 0.94f).toInt(), maxWidth),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             setDimAmount(0.55f)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
 
     <style name="Theme.MeasureCam" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/brand</item>
@@ -24,7 +24,7 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- 模板管理这类二级页需要带 ActionBar，才有标题和返回箭头 -->
+    <!-- 二级页面带 ActionBar，提供统一标题栏与返回箭头 -->
     <style name="Theme.MeasureCam.SubBase" parent="Theme.Material3.Light">
         <item name="android:windowBackground">@color/page_background</item>
         <item name="android:navigationBarColor">@color/brand_dark</item>
@@ -58,28 +58,87 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">16dp</item>
-        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:padding">@dimen/space_lg</item>
+        <item name="android:layout_marginBottom">@dimen/space_md</item>
         <item name="android:background">@drawable/bg_panel</item>
     </style>
+
     <style name="SectionTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">@dimen/text_title_sm</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:layout_marginBottom">@dimen/space_sm</item>
+    </style>
+
+    <style name="FieldLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:layout_marginBottom">@dimen/space_xs</item>
+    </style>
+
+    <style name="BottomActionBar">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@color/surface</item>
+        <item name="android:elevation">4dp</item>
+        <item name="android:paddingStart">@dimen/page_horizontal_padding</item>
+        <item name="android:paddingEnd">@dimen/page_horizontal_padding</item>
+        <item name="android:paddingTop">@dimen/space_sm</item>
+        <item name="android:paddingBottom">@dimen/space_md</item>
     </style>
 
     <style name="ChipText">
         <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:textSize">@dimen/text_body_sm</item>
+        <item name="android:paddingStart">@dimen/space_md</item>
+        <item name="android:paddingEnd">@dimen/space_md</item>
         <item name="android:paddingTop">6dp</item>
         <item name="android:paddingBottom">6dp</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:gravity">center_vertical</item>
         <item name="android:background">@drawable/bg_chip</item>
         <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="CameraActionChip">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">@dimen/text_body_sm</item>
+        <item name="android:paddingStart">@dimen/space_md</item>
+        <item name="android:paddingEnd">@dimen/space_md</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">5dp</item>
+        <item name="android:drawableTint">@color/white</item>
+        <item name="android:background">@drawable/bg_camera_action</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="CompactOutlinedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">40dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="iconSize">15dp</item>
+        <item name="iconPadding">4dp</item>
+        <item name="cornerRadius">@dimen/radius_md</item>
+    </style>
+
+    <style name="IconActionButton">
+        <item name="android:layout_width">@dimen/touch_target_min</item>
+        <item name="android:layout_height">@dimen/touch_target_min</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:tint">@color/text_secondary</item>
     </style>
 
 </resources>

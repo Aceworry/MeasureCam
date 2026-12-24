@@ -1,201 +1,611 @@
 package com.measurecam.widget
 
+import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Color
+import android.content.Intent
 import android.content.res.ColorStateList
-import android.view.Gravity
-import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.measurecam.R
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.widget.*
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.measurecam.data.*
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.measurecam.R
+import com.measurecam.data.CaptureMeta
+import com.measurecam.data.FieldAppearance
+import com.measurecam.data.RecordField
+import com.measurecam.data.TextFormat
+import com.measurecam.data.WatermarkStyle
 import com.measurecam.render.WatermarkRenderer
+import com.measurecam.ui.dp
 
 /** 模板设置和单张照片编辑共享同一套控件，确认后才提交草稿。 */
 object StyleDialogs {
-    private fun dp(c: Context, value: Int) = (value * c.resources.displayMetrics.density).toInt()
-    private fun rounded(c: Context, color: Int, border: Boolean = false) = GradientDrawable().apply {
-        cornerRadius = dp(c, 16).toFloat(); setColor(color)
-        if (border) setStroke(dp(c, 1), ContextCompat.getColor(c, R.color.divider))
-    }
-    private fun column(c: Context) = LinearLayout(c).apply {
+
+    private val PRESET_HEX = listOf(
+        "#FFFFFF", "#000000", "#1B6B4A",
+        "#8FE3B4", "#1565C0", "#D32F2F",
+        "#FF9800", "#FFEB3B", "#808080"
+    )
+    private val PRESET_NAMES = listOf(
+        "白色", "黑色", "深绿",
+        "浅绿", "蓝色", "红色",
+        "橙色", "黄色", "灰色"
+    )
+    private val HEX_PATTERN = Regex("#[0-9A-F]{6}")
+    private const val WEATHER_LICENSE_URL = "https://api.met.no/doc/License"
+
+    private fun rounded(context: Context, color: Int, border: Boolean = false, radiusDp: Int = 14) =
+        GradientDrawable().apply {
+            cornerRadius = context.dp(radiusDp).toFloat()
+            setColor(color)
+            if (border) {
+                setStroke(context.dp(1), ContextCompat.getColor(context, R.color.divider))
+            }
+        }
+
+    private fun column(context: Context, bottomPadDp: Int = 16) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(c, 20), dp(c, 8), dp(c, 20), dp(c, 12))
+        setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(bottomPadDp))
     }
-    private fun label(box: LinearLayout, value: String) = TextView(box.context).apply {
-        text = value; textSize = 13f
-        setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-        setPadding(0, dp(context, 8), 0, dp(context, 8)); box.addView(this)
-    }
-    private fun section(box: LinearLayout, title: String): LinearLayout {
-        val c = box.context
-        label(box, title).apply { textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(ContextCompat.getColor(c, R.color.brand)) }
-        return LinearLayout(c).apply {
+
+    private fun addLabel(box: LinearLayout, text: String, topDp: Int = 8, bottomDp: Int = 6): TextView =
+        TextView(box.context).apply {
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_caption))
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            setLineSpacing(context.dp(2).toFloat(), 1f)
+            setPadding(0, context.dp(topDp), 0, context.dp(bottomDp))
+            box.addView(this)
+        }
+
+    private fun addSection(box: LinearLayout, title: String): LinearLayout {
+        val context = box.context
+        TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.brand))
+            setPadding(0, context.dp(14), 0, context.dp(8))
+            box.addView(this)
+        }
+        return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(c, Color.WHITE, true)
-            setPadding(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6))
-            box.addView(this, LinearLayout.LayoutParams(-1, -2))
+            background = rounded(context, ContextCompat.getColor(context, R.color.surface), border = true, radiusDp = 16)
+            setPadding(context.dp(14), context.dp(4), context.dp(14), context.dp(4))
+            box.addView(
+                this,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
     }
-    private fun button(box: LinearLayout, value: String, action: () -> Unit) = MaterialButton(box.context, null,
-        com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-        text = value; textSize = 13f; isAllCaps = false; cornerRadius = dp(context, 12)
-        minHeight = dp(context, 48); setOnClickListener { action() }; box.addView(this)
+
+    private fun addDivider(box: LinearLayout) {
+        val context = box.context
+        View(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.divider))
+            box.addView(
+                this,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(1))
+            )
+        }
     }
-    private fun colorRow(box: LinearLayout, title: String, initial: String?, allowInherit: Boolean, done: (String?) -> Unit) {
-        val c = box.context
-        val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(c, 56) }
-        row.addView(TextView(c).apply { text = title; textSize = 14f; setTextColor(ContextCompat.getColor(c, R.color.text_primary)) }, LinearLayout.LayoutParams(0, -2, 1f))
-        val value = TextView(c).apply { textSize = 11f; setTextColor(ContextCompat.getColor(c, R.color.text_secondary)); setPadding(0, 0, dp(c, 10), 0) }
-        row.addView(value)
-        val swatch = View(c); row.addView(swatch, LinearLayout.LayoutParams(dp(c, 26), dp(c, 26)))
+
+    private fun addOutlinedButton(
+        box: LinearLayout,
+        label: String,
+        topMarginDp: Int = 8,
+        action: () -> Unit
+    ): MaterialButton = MaterialButton(
+        box.context,
+        null,
+        com.google.android.material.R.attr.materialButtonOutlinedStyle
+    ).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body_sm))
+        isAllCaps = false
+        cornerRadius = context.dp(12)
+        minHeight = context.dp(48)
+        setOnClickListener { action() }
+        box.addView(
+            this,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(topMarginDp) }
+        )
+    }
+
+    private fun addColorRow(
+        box: LinearLayout,
+        title: String,
+        initial: String?,
+        allowInherit: Boolean,
+        onPicked: (String?) -> Unit
+    ) {
+        val context = box.context
+        val selectable = TypedValue().also {
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+        }
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(52)
+            setBackgroundResource(selectable.resourceId)
+        }
+        row.addView(
+            TextView(context).apply {
+                text = title
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val hexText = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_caption))
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            setPadding(0, 0, context.dp(10), 0)
+        }
+        row.addView(hexText)
+        val swatch = View(context)
+        row.addView(swatch, LinearLayout.LayoutParams(context.dp(24), context.dp(24)))
+
         var selected = initial
-        fun display() { value.text = selected ?: "默认"; swatch.background = rounded(c, WatermarkRenderer.parseColor(selected, Color.TRANSPARENT), true) }
-        display()
+        fun updateDisplay() {
+            hexText.text = selected ?: context.getString(R.string.style_color_default)
+            swatch.background = rounded(
+                context,
+                WatermarkRenderer.parseColor(selected, Color.TRANSPARENT),
+                border = true,
+                radiusDp = 12
+            )
+        }
+        updateDisplay()
+
         row.contentDescription = title
         row.isFocusable = true
-        row.setOnClickListener { color(c, title, selected, allowInherit) { selected = it; display(); done(it) } }
+        row.setOnClickListener {
+            showColorPicker(context, title, selected, allowInherit) { chosen ->
+                selected = chosen
+                updateDisplay()
+                onPicked(chosen)
+            }
+        }
         box.addView(row)
     }
-    private fun color(c: Context, title: String, initial: String?, allowInherit: Boolean, done: (String?) -> Unit) {
-        val colors = listOf("#FFFFFF", "#000000", "#1B6B4A", "#8FE3B4", "#1565C0", "#D32F2F", "#FF9800", "#FFEB3B", "#808080")
-        val names = listOf("白色", "黑色", "深绿", "浅绿", "蓝色", "红色", "橙色", "黄色", "灰色")
-        val box = column(c)
-        val dialog = MaterialAlertDialogBuilder(c).setTitle(title).setView(box).setNegativeButton("取消", null).create()
-        colors.chunked(3).forEachIndexed { rowIndex, rowColors ->
-            val row = LinearLayout(c)
-            rowColors.forEachIndexed { columnIndex, hex ->
-                val i = rowIndex * 3 + columnIndex
-                row.addView(MaterialButton(c, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    text = names[i]; textSize = 12f; minWidth = 0; minimumWidth = 0
-                    icon = rounded(c, Color.parseColor(hex), true); iconSize = dp(c, 18); iconTint = null
-                    cornerRadius = dp(c, 12)
-                    setPadding(dp(c, 8), 0, dp(c, 8), 0)
-                    if (initial.equals(hex, true)) backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(c, R.color.brand_soft))
-                    setOnClickListener { done(hex); dialog.dismiss() }
-                }, LinearLayout.LayoutParams(0, dp(c, 56), 1f).apply { marginEnd = dp(c, 4) })
-            }; box.addView(row)
+
+    private fun showColorPicker(
+        context: Context,
+        title: String,
+        initial: String?,
+        allowInherit: Boolean,
+        done: (String?) -> Unit
+    ) {
+        val box = column(context, bottomPadDp = 8)
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(title)
+            .setView(box)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+
+        PRESET_HEX.chunked(3).forEachIndexed { rowIndex, rowColors ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            rowColors.forEachIndexed { colIndex, hex ->
+                val idx = rowIndex * 3 + colIndex
+                val isSelected = initial.equals(hex, ignoreCase = true)
+                val button = MaterialButton(
+                    context,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = PRESET_NAMES[idx]
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_caption))
+                    minWidth = 0
+                    minimumWidth = 0
+                    insetTop = 0
+                    insetBottom = 0
+                    icon = rounded(context, Color.parseColor(hex), border = true, radiusDp = 9)
+                    iconSize = context.dp(18)
+                    iconTint = null
+                    iconPadding = context.dp(6)
+                    cornerRadius = context.dp(12)
+                    setPadding(context.dp(8), 0, context.dp(8), 0)
+                    if (isSelected) {
+                        backgroundTintList = ColorStateList.valueOf(
+                            ContextCompat.getColor(context, R.color.brand_soft)
+                        )
+                        strokeColor = ColorStateList.valueOf(
+                            ContextCompat.getColor(context, R.color.brand)
+                        )
+                        strokeWidth = context.dp(2)
+                    }
+                    setOnClickListener {
+                        done(hex)
+                        dialog.dismiss()
+                    }
+                }
+                row.addView(
+                    button,
+                    LinearLayout.LayoutParams(0, context.dp(50), 1f).apply {
+                        if (colIndex < rowColors.lastIndex) marginEnd = context.dp(8)
+                    }
+                )
+            }
+            box.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { if (rowIndex > 0) topMargin = context.dp(8) }
+            )
         }
-        button(box, "自定义颜色") {
-            val input = EditText(c).apply { setText(initial ?: "#FFFFFF"); hint = "#RRGGBB"; inputType = InputType.TYPE_CLASS_TEXT; selectAll() }
-            val customBox = column(c).apply { addView(input) }
-            val custom = MaterialAlertDialogBuilder(c).setTitle("自定义颜色").setMessage("输入 HEX 色值，例如 #FF8800")
-                .setView(customBox).setPositiveButton("确定", null).setNegativeButton("取消", null).create()
-            custom.setOnShowListener { custom.getButton(-1).setOnClickListener {
-                val value = input.text.toString().trim().uppercase()
-                if (!Regex("#[0-9A-F]{6}").matches(value)) input.error = "请输入 # 和 6 位十六进制颜色"
-                else { done(value); custom.dismiss(); dialog.dismiss() }
-            } }; custom.show()
+
+        addOutlinedButton(box, context.getString(R.string.style_color_custom), topMarginDp = 12) {
+            val input = EditText(context).apply {
+                setText(initial ?: "#FFFFFF")
+                hint = "#RRGGBB"
+                inputType = InputType.TYPE_CLASS_TEXT
+                isSingleLine = true
+                minHeight = context.dp(48)
+                setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
+                background = ContextCompat.getDrawable(context, R.drawable.bg_value_box)
+                selectAll()
+            }
+            val customBox = column(context, bottomPadDp = 4).apply { addView(input) }
+            val custom = MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.style_color_custom)
+                .setMessage(R.string.style_color_custom_hint)
+                .setView(customBox)
+                .setPositiveButton(R.string.ok, null)
+                .setNegativeButton(R.string.cancel, null)
+                .create()
+            custom.setOnShowListener {
+                custom.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val value = input.text.toString().trim().uppercase()
+                    if (!HEX_PATTERN.matches(value)) {
+                        input.error = context.getString(R.string.style_color_custom_err)
+                    } else {
+                        done(value)
+                        custom.dismiss()
+                        dialog.dismiss()
+                    }
+                }
+            }
+            custom.show()
         }
-        if (allowInherit) button(box, "恢复默认 / 无底色") { done(null); dialog.dismiss() }
+
+        if (allowInherit) {
+            addOutlinedButton(box, context.getString(R.string.style_color_reset), topMarginDp = 6) {
+                done(null)
+                dialog.dismiss()
+            }
+        }
         dialog.show()
     }
-    private fun slider(box: LinearLayout, title: String, maxValue: Int, initial: Int, offset: Int = 0, change: (Int) -> Unit) {
-        val c = box.context
-        val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.addView(TextView(c).apply { text = title; textSize = 14f; setTextColor(ContextCompat.getColor(c, R.color.text_primary)) }, LinearLayout.LayoutParams(0, -2, 1f))
-        val value = TextView(c).apply { text = "${initial + offset}%"; textSize = 14f; setTextColor(ContextCompat.getColor(c, R.color.brand)); setTypeface(typeface, Typeface.BOLD) }
-        row.addView(value); box.addView(row, LinearLayout.LayoutParams(-1, dp(c, 36)))
-        box.addView(SeekBar(c).apply {
-            max = maxValue; progress = initial; contentDescription = title
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(v: SeekBar?, p: Int, user: Boolean) { value.text = "${p + offset}%"; if (user) change(p) }
-                override fun onStartTrackingTouch(v: SeekBar?) = Unit
-                override fun onStopTrackingTouch(v: SeekBar?) = Unit
-            })
-        }, LinearLayout.LayoutParams(-1, dp(c, 40)))
+
+    private fun addSlider(
+        box: LinearLayout,
+        title: String,
+        maxValue: Int,
+        initial: Int,
+        offset: Int = 0,
+        onChange: (Int) -> Unit
+    ) {
+        val context = box.context
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, context.dp(6), 0, 0)
+        }
+        row.addView(
+            TextView(context).apply {
+                text = title
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val valueLabel = TextView(context).apply {
+            text = "${initial + offset}%"
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+            setTextColor(ContextCompat.getColor(context, R.color.brand))
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        row.addView(valueLabel)
+        box.addView(
+            row,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(34))
+        )
+        box.addView(
+            SeekBar(context).apply {
+                max = maxValue
+                progress = initial.coerceIn(0, maxValue)
+                contentDescription = title
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        valueLabel.text = "${progress + offset}%"
+                        if (fromUser) onChange(progress)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, context.dp(42))
+        )
     }
-    private fun preview(box: LinearLayout): TextView {
-        label(box, "样式放大预览")
-        val frame = FrameLayout(box.context).apply {
-            background = rounded(context, Color.rgb(107, 124, 114))
-            val inset = (12 * resources.displayMetrics.density).toInt()
+
+    private fun createPreview(box: LinearLayout): TextView {
+        val context = box.context
+        addLabel(box, context.getString(R.string.style_preview_label), topDp = 0, bottomDp = 6)
+        val frame = FrameLayout(context).apply {
+            background = rounded(context, Color.rgb(98, 117, 106), border = false, radiusDp = 16)
+            val inset = context.dp(14)
             setPadding(inset, inset, inset, inset)
         }
-        box.addView(frame, LinearLayout.LayoutParams(-1, -2))
-        return TextView(box.context).apply {
-            contentDescription = "水印样式实时预览"
+        box.addView(
+            frame,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        return TextView(context).apply {
+            contentDescription = context.getString(R.string.style_preview_desc)
             typeface = Typeface.SANS_SERIF
-            val inset = (8 * resources.displayMetrics.density).toInt()
-            setPadding(inset, inset, inset, inset)
-            frame.addView(this, FrameLayout.LayoutParams(-2, -2))
+            val insetH = context.dp(10)
+            val insetV = context.dp(8)
+            setPadding(insetH, insetV, insetH, insetV)
+            frame.addView(
+                this,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
     }
-    private fun showPreview(view: TextView, meta: CaptureMeta, scale: Float) {
+
+    private fun renderPreview(view: TextView, meta: CaptureMeta, scale: Float) {
         view.text = WatermarkRenderer.previewText(meta)
-        view.textSize = 16f * scale
+        view.textSize = 15f * scale
         view.background = GradientDrawable().apply {
-            cornerRadius = 6 * view.resources.displayMetrics.density
+            cornerRadius = view.dp(8).toFloat()
             setColor(WatermarkRenderer.parseColor(meta.style.background, Color.BLACK))
             alpha = meta.style.alpha()
         }
     }
-    fun watermark(c: Context, initial: WatermarkStyle?, initialScale: Float, initialWeather: Boolean, allowWeather: Boolean = true,
-        done: (WatermarkStyle, Float, Boolean) -> Unit) {
-        var style = initial ?: WatermarkStyle(); var scale = initialScale; var weather = initialWeather
-        val box = column(c); val image = preview(box)
+
+    fun watermark(
+        context: Context,
+        initial: WatermarkStyle?,
+        initialScale: Float,
+        initialWeather: Boolean,
+        allowWeather: Boolean = true,
+        done: (WatermarkStyle, Float, Boolean) -> Unit
+    ) {
+        var style = initial ?: WatermarkStyle()
+        var scale = initialScale
+        var weather = initialWeather
+
+        val box = column(context)
+        val preview = createPreview(box)
         fun redraw() {
-            showPreview(image, CaptureMeta(titleLine = "现场测量", categoryName = "基平台",
-                measureLines = listOf("深度: 850 mm", "平整度: 3.1 / 3.2 mm"), showTime = false, style = style,
-                weather = if (weather) "天气示例：晴 24℃" else null), scale)
+            renderPreview(
+                preview,
+                CaptureMeta(
+                    titleLine = "现场测量",
+                    categoryName = "基平台",
+                    measureLines = listOf("深度: 850 mm", "平整度: 3.1 / 3.2 mm"),
+                    showTime = false,
+                    style = style,
+                    weather = if (weather) "天气示例：晴 24℃" else null
+                ),
+                scale
+            )
         }
-        label(box, if (allowWeather) "当前模板在取景页可直接拖动水印。样式与位置用于之后拍摄的照片。" else "仅修改这张照片的样式；天气沿用拍摄时的快照")
-        val appearanceBox = section(box, "颜色")
-        colorRow(appearanceBox, "主题颜色", style.theme, false) { style = style.copy(theme = it!!); redraw() }
-        colorRow(appearanceBox, "水印背景", style.background, false) { style = style.copy(background = it!!); redraw() }
-        colorRow(appearanceBox, "默认文字", style.text, false) { style = style.copy(text = it!!); redraw() }
-        val sizeBox = section(box, "透明度与大小")
-        slider(sizeBox, "背景透明度", 100, 100 - (style.opacity * 100).toInt()) { style = style.copy(opacity = 1f - it / 100f); redraw() }
-        slider(sizeBox, "水印大小", 110, ((scale - 0.7f) * 100).toInt(), 70) { scale = 0.7f + it / 100f; redraw() }
+
+        addLabel(
+            box,
+            context.getString(
+                if (allowWeather) R.string.style_hint_template else R.string.style_hint_photo
+            ),
+            topDp = 10,
+            bottomDp = 2
+        )
+
+        val colorsSection = addSection(box, context.getString(R.string.style_section_colors))
+        addColorRow(colorsSection, context.getString(R.string.style_color_theme), style.theme, false) {
+            style = style.copy(theme = it!!)
+            redraw()
+        }
+        addDivider(colorsSection)
+        addColorRow(colorsSection, context.getString(R.string.style_color_bg), style.background, false) {
+            style = style.copy(background = it!!)
+            redraw()
+        }
+        addDivider(colorsSection)
+        addColorRow(colorsSection, context.getString(R.string.style_color_text), style.text, false) {
+            style = style.copy(text = it!!)
+            redraw()
+        }
+
+        val sizeSection = addSection(box, context.getString(R.string.style_section_size))
+        addSlider(
+            sizeSection,
+            context.getString(R.string.style_bg_opacity),
+            maxValue = 100,
+            initial = 100 - (style.opacity * 100).toInt()
+        ) {
+            style = style.copy(opacity = 1f - it / 100f)
+            redraw()
+        }
+        addDivider(sizeSection)
+        addSlider(
+            sizeSection,
+            context.getString(R.string.style_scale),
+            maxValue = 110,
+            initial = ((scale - 0.7f) * 100).toInt(),
+            offset = 70
+        ) {
+            scale = 0.7f + it / 100f
+            redraw()
+        }
+
         if (allowWeather) {
-            val weatherBox = section(box, "系统信息")
-            weatherBox.addView(MaterialSwitch(c).apply {
-                text = "显示天气"; textSize = 14f; minHeight = dp(c, 56); isChecked = weather
-                setOnCheckedChangeListener { _, value -> weather = value; redraw() }
-            }, LinearLayout.LayoutParams(-1, -2))
-            label(weatherBox, "按定位获取天气与温度，随拍照保存。需要定位和网络；无有效缓存时显示未获取。")
-            label(box, "天气数据来自 MET Norway 区域预报，非现场实测。CC BY 4.0；启用时发送约 1 公里精度的位置。")
-            button(box, "天气数据来源与许可  ↗") { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://api.met.no/doc/License"))) }
+            val weatherSection = addSection(box, context.getString(R.string.style_section_system))
+            weatherSection.addView(
+                MaterialSwitch(context).apply {
+                    text = context.getString(R.string.style_weather_toggle)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+                    minHeight = context.dp(52)
+                    isChecked = weather
+                    setOnCheckedChangeListener { _, checked ->
+                        weather = checked
+                        redraw()
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addLabel(weatherSection, context.getString(R.string.style_weather_desc), topDp = 0, bottomDp = 8)
+            addLabel(box, context.getString(R.string.style_weather_license_note), topDp = 12, bottomDp = 4)
+            addOutlinedButton(box, context.getString(R.string.style_weather_license_btn), topMarginDp = 4) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEATHER_LICENSE_URL)))
+            }
         }
+
         redraw()
-        MaterialAlertDialogBuilder(c).setTitle(if (allowWeather) "水印设置" else "照片水印样式").setView(ScrollView(c).apply { addView(box) })
-            .setPositiveButton("应用") { _, _ -> done(style, scale, weather) }.setNegativeButton("取消", null).show()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(
+                if (allowWeather) R.string.watermark_settings_title
+                else R.string.photo_watermark_settings_title
+            )
+            .setView(ScrollView(context).apply { addView(box) })
+            .setPositiveButton(R.string.apply) { _, _ -> done(style, scale, weather) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
-    fun field(c: Context, name: String, initial: FieldAppearance?, done: (FieldAppearance?) -> Unit) {
+
+    fun field(
+        context: Context,
+        name: String,
+        initial: FieldAppearance?,
+        done: (FieldAppearance?) -> Unit
+    ) {
         var appearance = initial ?: FieldAppearance()
-        val box = column(c); val image = preview(box)
+        val box = column(context)
+        val preview = createPreview(box)
         fun redraw() {
-            showPreview(image, CaptureMeta(measureFields = listOf(
-                RecordField(name, values = listOf("850 / 示例文字"), appearance = appearance)), showTime = false), 1f)
+            renderPreview(
+                preview,
+                CaptureMeta(
+                    measureFields = listOf(
+                        RecordField(name, values = listOf("850 / 示例文字"), appearance = appearance)
+                    ),
+                    showTime = false
+                ),
+                1f
+            )
         }
-        listOf(false, true).forEach { value ->
-            fun current() = (if (value) appearance.value else appearance.label) ?: TextFormat()
-            fun update(f: TextFormat) { appearance = if (value) appearance.copy(value = f) else appearance.copy(label = f); redraw() }
-            val formatBox = section(box, if (value) "数值 / 内容" else "标签文字")
-            formatBox.addView(Spinner(c).apply {
-                minimumHeight = dp(c, 48)
-                adapter = ArrayAdapter(c, android.R.layout.simple_spinner_dropdown_item, listOf("默认粗细", "普通", "加粗"))
-                setSelection(when (current().bold) { null -> 0; false -> 1; true -> 2 })
-                onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) { update(current().copy(bold = when(i) { 1 -> false; 2 -> true; else -> null })) }
-                    override fun onNothingSelected(p: AdapterView<*>?) = Unit
+
+        val weightLabels = listOf(
+            context.getString(R.string.style_weight_default),
+            context.getString(R.string.style_weight_normal),
+            context.getString(R.string.style_weight_bold)
+        )
+
+        listOf(false, true).forEach { isValue ->
+            fun current(): TextFormat =
+                (if (isValue) appearance.value else appearance.label) ?: TextFormat()
+
+            fun update(format: TextFormat) {
+                appearance = if (isValue) appearance.copy(value = format) else appearance.copy(label = format)
+                redraw()
+            }
+
+            val section = addSection(
+                box,
+                context.getString(
+                    if (isValue) R.string.style_target_value else R.string.style_target_label
+                )
+            )
+            section.addView(
+                Spinner(context).apply {
+                    minimumHeight = context.dp(48)
+                    adapter = ArrayAdapter(
+                        context,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        weightLabels
+                    )
+                    setSelection(
+                        when (current().bold) {
+                            null -> 0
+                            false -> 1
+                            true -> 2
+                        }
+                    )
+                    onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                            val bold = when (position) {
+                                1 -> false
+                                2 -> true
+                                else -> null
+                            }
+                            update(current().copy(bold = bold))
+                        }
+                        override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                    }
                 }
-            })
-            formatBox.addView(MaterialSwitch(c).apply { text = "下划线"; textSize = 14f; minHeight = dp(c, 48); isChecked = current().underline
-                setOnCheckedChangeListener { _, b -> update(current().copy(underline = b)) }
-            })
-            colorRow(formatBox, "文字颜色", current().color, true) { update(current().copy(color = it)) }
-            colorRow(formatBox, "文字底色", current().background, true) { update(current().copy(background = it)) }
+            )
+            addDivider(section)
+            section.addView(
+                MaterialSwitch(context).apply {
+                    text = context.getString(R.string.style_underline)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_body))
+                    minHeight = context.dp(48)
+                    isChecked = current().underline
+                    setOnCheckedChangeListener { _, checked ->
+                        update(current().copy(underline = checked))
+                    }
+                }
+            )
+            addDivider(section)
+            addColorRow(section, context.getString(R.string.style_color_fg), current().color, true) {
+                update(current().copy(color = it))
+            }
+            addDivider(section)
+            addColorRow(section, context.getString(R.string.style_color_highlight), current().background, true) {
+                update(current().copy(background = it))
+            }
         }
+
         redraw()
-        MaterialAlertDialogBuilder(c).setTitle("$name · 单项格式").setView(ScrollView(c).apply { addView(box) })
-            .setPositiveButton("应用") { _, _ -> done(appearance) }.setNeutralButton("恢复默认") { _, _ -> done(null) }
-            .setNegativeButton("取消", null).show()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(context.getString(R.string.field_format_title, name))
+            .setView(ScrollView(context).apply { addView(box) })
+            .setPositiveButton(R.string.apply) { _, _ -> done(appearance) }
+            .setNeutralButton(R.string.style_restore_default) { _, _ -> done(null) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 }

@@ -1,55 +1,275 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/page_background">
-    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true" android:clipToPadding="false">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:id="@+id/form_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/page_horizontal_padding"
+            android:paddingTop="@dimen/space_md"
+            android:paddingEnd="@dimen/page_horizontal_padding"
+            android:paddingBottom="@dimen/space_xl">
+
+            <!-- 基本信息卡片 -->
             <LinearLayout style="@style/PanelSection">
-                <TextView style="@style/SectionTitle" android:text="@string/template_basics" />
-                <TextView android:id="@+id/label_name" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:labelFor="@id/et_name" android:text="@string/label_template_name" android:textSize="12sp" android:textColor="@color/text_secondary" />
-                <EditText android:id="@+id/et_name" android:layout_width="match_parent" android:layout_height="52dp"
-                    android:importantForAutofill="no" android:inputType="text" android:singleLine="true" android:textSize="17sp" />
-                <TextView android:id="@+id/label_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-                    android:labelFor="@id/et_title" android:text="@string/label_title_line" android:textSize="12sp" android:textColor="@color/text_secondary" />
-                <EditText android:id="@+id/et_title" android:layout_width="match_parent" android:layout_height="52dp"
-                    android:importantForAutofill="no" android:inputType="text" android:singleLine="true" android:textSize="16sp" />
-                <Button android:id="@+id/btn_style" style="?attr/materialButtonOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" android:minHeight="52dp" android:text="@string/watermark_weather_settings" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="@string/template_basics" />
+
+                <TextView
+                    android:id="@+id/label_name"
+                    style="@style/FieldLabel"
+                    android:labelFor="@id/et_name"
+                    android:text="@string/label_template_name" />
+
+                <EditText
+                    android:id="@+id/et_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_value_box"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="@dimen/touch_target_min"
+                    android:paddingStart="@dimen/space_md"
+                    android:paddingTop="@dimen/space_sm"
+                    android:paddingEnd="@dimen/space_md"
+                    android:paddingBottom="@dimen/space_sm"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_title_sm" />
+
+                <TextView
+                    android:id="@+id/label_title"
+                    style="@style/FieldLabel"
+                    android:layout_marginTop="@dimen/space_md"
+                    android:labelFor="@id/et_title"
+                    android:text="@string/label_title_line" />
+
+                <EditText
+                    android:id="@+id/et_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_value_box"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:minHeight="@dimen/touch_target_min"
+                    android:paddingStart="@dimen/space_md"
+                    android:paddingTop="@dimen/space_sm"
+                    android:paddingEnd="@dimen/space_md"
+                    android:paddingBottom="@dimen/space_sm"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body_lg" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_style"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_md"
+                    android:minHeight="@dimen/button_min_height"
+                    android:text="@string/watermark_weather_settings"
+                    app:icon="@drawable/ic_settings"
+                    app:iconGravity="textStart" />
             </LinearLayout>
+
+            <!-- 自动信息卡片 -->
             <LinearLayout style="@style/PanelSection">
-                <TextView style="@style/SectionTitle" android:text="@string/template_auto_info" />
-                <CheckBox android:id="@+id/cb_time" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/label_show_time" android:textSize="14sp" />
-                <CheckBox android:id="@+id/cb_address" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/label_show_address" android:textSize="14sp" />
-                <CheckBox android:id="@+id/cb_auto_chainage" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/label_auto_chainage" android:textSize="14sp" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                    <TextView android:id="@+id/label_step" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:labelFor="@id/et_step" android:text="@string/label_chainage_step" android:textSize="12sp" android:textColor="@color/text_secondary" />
-                    <EditText android:id="@+id/et_step" android:layout_width="80dp" android:layout_height="48dp" android:layout_marginStart="8dp"
-                        android:inputType="numberDecimal" android:importantForAutofill="no" android:singleLine="true" android:textSize="15sp" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="@string/template_auto_info" />
+
+                <CheckBox
+                    android:id="@+id/cb_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:text="@string/label_show_time"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <CheckBox
+                    android:id="@+id/cb_address"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:text="@string/label_show_address"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <CheckBox
+                    android:id="@+id/cb_auto_chainage"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:text="@string/label_auto_chainage"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:layout_marginBottom="@dimen/space_sm"
+                    android:background="@color/divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/label_step"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:labelFor="@id/et_step"
+                        android:text="@string/label_chainage_step"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+
+                    <EditText
+                        android:id="@+id/et_step"
+                        android:layout_width="88dp"
+                        android:layout_height="@dimen/input_min_height"
+                        android:layout_marginStart="@dimen/space_sm"
+                        android:background="@drawable/bg_value_box"
+                        android:gravity="center_vertical|end"
+                        android:importantForAutofill="no"
+                        android:inputType="numberDecimal"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body_lg" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:labelFor="@id/et_advance_limit"
-                        android:text="@string/label_advance_limit" android:textSize="13sp" android:textColor="@color/text_secondary" />
-                    <EditText android:id="@+id/et_advance_limit" android:layout_width="80dp" android:layout_height="48dp"
-                        android:inputType="number" android:importantForAutofill="no" android:singleLine="true" android:textSize="15sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:labelFor="@id/et_advance_limit"
+                        android:text="@string/label_advance_limit"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+
+                    <EditText
+                        android:id="@+id/et_advance_limit"
+                        android:layout_width="88dp"
+                        android:layout_height="@dimen/input_min_height"
+                        android:layout_marginStart="@dimen/space_sm"
+                        android:background="@drawable/bg_value_box"
+                        android:gravity="center_vertical|end"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body_lg" />
                 </LinearLayout>
             </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="12dp" android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_soft_panel" android:text="@string/drag_order_hint" android:textSize="12sp" android:lineSpacingExtra="3dp" android:textColor="@color/brand" />
+
+            <!-- 排序与格式提示条 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/space_md"
+                android:background="@drawable/bg_soft_panel"
+                android:lineSpacingExtra="3dp"
+                android:padding="@dimen/space_md"
+                android:text="@string/drag_order_hint"
+                android:textColor="@color/brand"
+                android:textSize="@dimen/text_caption" />
+
+            <!-- 常驻信息卡片 -->
             <LinearLayout style="@style/PanelSection">
-                <TextView style="@style/SectionTitle" android:text="@string/label_sticky" />
-                <LinearLayout android:id="@+id/container_sticky" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-                <TextView android:id="@+id/btn_add_sticky" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground" android:text="@string/action_add" android:textColor="@color/brand" android:textSize="14sp" />
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="@string/label_sticky" />
+
+                <LinearLayout
+                    android:id="@+id/container_sticky"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/btn_add_sticky"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:background="?attr/selectableItemBackground"
+                    android:drawablePadding="6dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="@dimen/space_sm"
+                    android:text="@string/action_add"
+                    android:textColor="@color/brand"
+                    android:textSize="@dimen/text_body"
+                    app:drawableStartCompat="@drawable/ic_add"
+                    app:drawableTint="@color/brand" />
             </LinearLayout>
-            <TextView style="@style/SectionTitle" android:text="@string/label_measure" />
-            <LinearLayout android:id="@+id/container_category" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-            <TextView android:id="@+id/btn_add_category" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center"
-                android:background="@drawable/bg_soft_panel" android:text="@string/category_add" android:textColor="@color/brand" android:textSize="14sp" />
+
+            <!-- 数值分类列表 -->
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_marginTop="@dimen/space_xs"
+                android:text="@string/label_measure" />
+
+            <LinearLayout
+                android:id="@+id/container_category"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/btn_add_category"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_min_height"
+                android:layout_marginTop="@dimen/space_md"
+                android:background="@drawable/bg_soft_panel"
+                android:drawablePadding="6dp"
+                android:gravity="center"
+                android:text="@string/category_add"
+                android:textColor="@color/brand"
+                android:textSize="@dimen/text_body"
+                android:textStyle="bold"
+                app:drawableStartCompat="@drawable/ic_add"
+                app:drawableTint="@color/brand" />
         </LinearLayout>
     </ScrollView>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="16dp" android:paddingEnd="16dp"
-        android:paddingTop="8dp" android:paddingBottom="12dp" android:background="@color/surface" android:elevation="4dp">
-        <Button android:id="@+id/btn_save" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:text="@string/action_save_template" />
+
+    <LinearLayout
+        android:id="@+id/bottom_action_bar"
+        style="@style/BottomActionBar">
+
+        <Button
+            android:id="@+id/btn_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/button_min_height"
+            android:text="@string/action_save_template" />
     </LinearLayout>
 </LinearLayout>

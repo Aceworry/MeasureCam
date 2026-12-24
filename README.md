@@ -414,5 +414,5 @@ app/src/main/java/com/measurecam/
 
 - **百度网盘**：https://pan.baidu.com/s/1bDzUVIhlG8NrOEpTCOqNsw?pwd=52pj 提取码:52pj 
 - **蓝奏云**：https://wwavx.lanzouc.com/b01d7d3bsd 密码:9q6b
-
+- **开源地址**：https://github.com/Aceworry/MeasureCam（大家可根据自身需要，自行修改）
 

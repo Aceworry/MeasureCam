@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
-import com.measurecam.data.WatermarkStyle
-import com.measurecam.data.CaptureMeta
 import com.measurecam.data.CaptureRecord
 import com.measurecam.data.CaptureTemplate
 import com.measurecam.data.MeasureCategory
@@ -14,6 +12,7 @@ import com.measurecam.data.RecordField
 import com.measurecam.data.RecordRepository
 import com.measurecam.data.SOURCE_IMPORT
 import com.measurecam.data.WatermarkAnchor
+import com.measurecam.render.CaptureMetaFactory
 import com.measurecam.render.WatermarkRenderer
 import com.measurecam.util.ImageLoader
 import java.io.File
@@ -88,21 +87,16 @@ class PhotoImporter(private val context: Context) {
         val bitmap = ImageLoader.load(context, uri) ?: return null
 
         val name = uniqueName(buildName(takenAt))
-        val stickyLines = stickyLinesOf(template, stickyValues)
-        val meta = CaptureMeta(
-            titleLine = template.title,
-            stickyLines = stickyLines,
-            categoryName = category.name,
-            // 导入时没有数值，水印先只有标题/分类/时间/坐标，用户补完再重绘
-            measureLines = emptyList(),
+        val meta = CaptureMetaFactory.fromTemplate(
+            template = template,
+            category = category,
+            stickyValues = stickyValues,
+            measureValues = emptyMap(),
             timeMillis = takenAt,
             lat = lat,
             lon = lon,
             address = null,
-            showTime = template.showTime,
-            showAddress = template.showAddress,
-            style = template.watermarkStyle ?: WatermarkStyle(),
-            stickyFields = template.activeSticky().map { RecordField(it.label, values = listOf(stickyValue(it.id, it.value, stickyValues)), appearance = it.appearance) }
+            weather = null
         )
 
         // 1) 先留无水印基底。后面用户要改数值，只能从这张重画
@@ -123,7 +117,7 @@ class PhotoImporter(private val context: Context) {
             }
         }.getOrDefault(false)
 
-        if (compressed) writeExif(tmpOut, meta)
+        if (compressed) PhotoExifWriter.write(tmpOut, meta, resetOrientation = true)
         val saved = compressed && PhotoSaver.save(context, tmpOut, name)
 
         runCatching { tmpOut.delete() }
@@ -259,28 +253,4 @@ class PhotoImporter(private val context: Context) {
 
     private fun stickyValue(fieldId: String, fallback: String, values: Map<String, String>): String =
         (values[fieldId] ?: fallback).trim()
-
-    private fun stickyLinesOf(
-        template: CaptureTemplate,
-        values: Map<String, String>
-    ): List<String> = template.activeSticky().mapNotNull { f ->
-        val v = stickyValue(f.id, f.value, values)
-        if (v.isEmpty()) null else "${f.label}: $v"
-    }
-
-    private fun writeExif(file: File, meta: CaptureMeta) {
-        runCatching {
-            val exif = ExifInterface(file.absolutePath)
-            exif.setAttribute(
-                ExifInterface.TAG_DATETIME_ORIGINAL,
-                SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(meta.timeMillis))
-            )
-            if (meta.lat != null && meta.lon != null) {
-                exif.setLatLong(meta.lat, meta.lon)
-            }
-            // 像素已经拍平，方向标记必须归零，否则看图软件会再转一次
-            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            exif.saveAttributes()
-        }
-    }
 }

@@ -5,16 +5,17 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp">
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp">
 
     <TextView
         android:id="@+id/tv_label"
-        android:layout_width="110dp"
+        android:layout_width="96dp"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/space_sm"
         android:maxLines="2"
         android:textColor="@color/text_primary"
-        android:textSize="14sp" />
+        android:textSize="@dimen/text_body" />
 
     <!-- 多值字段（平整度每方向 2 个读数）在这里动态塞入多个输入框 -->
     <LinearLayout
@@ -27,10 +28,11 @@
 
     <TextView
         android:id="@+id/tv_unit"
-        android:layout_width="40dp"
+        android:layout_width="36dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
+        android:gravity="end"
         android:textColor="@color/text_secondary"
-        android:textSize="13sp" />
+        android:textSize="@dimen/text_body_sm" />
 
 </LinearLayout>
