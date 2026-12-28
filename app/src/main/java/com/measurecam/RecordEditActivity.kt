@@ -271,7 +271,7 @@ class RecordEditActivity : AppCompatActivity() {
 
     private fun loadFallbackPreview(r: CaptureRecord) {
         io.execute {
-            val bmp = RecordPhotoEditor.loadFallbackPreview(this, r.photoName)
+            val bmp = RecordPhotoEditor.loadFallbackPreview(this, r.photoName, r.photoFolder)
             runOnUiThread {
                 if (isFinishing || isDestroyed) {
                     bmp?.recycle()

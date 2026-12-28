@@ -165,6 +165,25 @@ data class MeasureCategory(
     fun chainageField(): FieldDef? = activeFields().firstOrNull { it.isChainage() }
 }
 
+enum class PhotoNamingMode {
+    DEFAULT,
+    FIELDS,
+    CUSTOM
+}
+
+data class PhotoNamingRule(
+    val mode: PhotoNamingMode? = PhotoNamingMode.DEFAULT,
+    val selectedTokens: List<String>? = emptyList(),
+    val separator: String? = "_",
+    val appendTimestamp: Boolean = false,
+    val customPattern: String? = ""
+) {
+    fun resolvedMode(): PhotoNamingMode = mode ?: PhotoNamingMode.DEFAULT
+    fun tokenList(): List<String> = selectedTokens ?: emptyList()
+    fun resolvedSeparator(): String = separator ?: "_"
+    fun resolvedPattern(): String = customPattern.orEmpty()
+}
+
 /**
  * 一个模板 = 常驻层 + 若干数值分类 + 系统层开关 + 桩号递增参数。
  */
@@ -188,9 +207,20 @@ data class CaptureTemplate(
     var watermarkStyle: WatermarkStyle? = null,
     var showWeather: Boolean = false,
     var maxChainageAdvance: Int? = null,
-    var watermarkPosition: WatermarkPosition? = null
+    var watermarkPosition: WatermarkPosition? = null,
+    var useTemplateFolder: Boolean = false,
+    var photoFolder: String? = null,
+    var photoNaming: PhotoNamingRule? = null
 ) {
     fun advanceLimit(): Int = maxChainageAdvance?.takeIf { it > 0 } ?: 50
+
+    fun effectivePhotoFolder(): String? {
+        if (!useTemplateFolder) return null
+        val candidate = photoFolder?.trim().takeUnless { it.isNullOrEmpty() } ?: name.trim()
+        return candidate.takeIf { it.isNotEmpty() }
+    }
+
+    fun namingRule(): PhotoNamingRule = photoNaming ?: PhotoNamingRule()
 
     fun anchor(): WatermarkAnchor = WatermarkAnchor.fromKey(watermarkAnchor)
 
@@ -309,7 +339,8 @@ data class CaptureRecord(
     var fields: List<RecordField>? = emptyList(),
     val watermarkStyle: WatermarkStyle? = null,
     val weather: String? = null,
-    val watermarkPosition: WatermarkPosition? = null
+    val watermarkPosition: WatermarkPosition? = null,
+    val photoFolder: String? = null
 ) {
     fun stickyList(): List<RecordField> = sticky ?: emptyList()
 

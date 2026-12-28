@@ -14,13 +14,12 @@ import com.measurecam.render.CaptureMetaFactory
 import com.measurecam.render.WatermarkRenderer
 import com.measurecam.storage.OriginalStore
 import com.measurecam.storage.PhotoExifWriter
+import com.measurecam.storage.PhotoNameGenerator
 import com.measurecam.storage.PhotoSaver
 import com.measurecam.util.Chainage
 import com.measurecam.util.ImageLoader
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
@@ -54,7 +53,9 @@ object CapturePhotoProcessor {
 
     data class Result(
         val status: Status,
-        val chainageText: String = ""
+        val chainageText: String = "",
+        val photoName: String = "",
+        val photoFolder: String? = null
     )
 
     fun process(context: Context, request: Request): Result {
@@ -94,17 +95,28 @@ object CapturePhotoProcessor {
 
         if (compressed) PhotoExifWriter.write(outFile, meta)
 
-        val name = "MC_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
-            .format(Date(request.capturedAt)) + ".jpg"
-        val saved = compressed && PhotoSaver.save(context, outFile, name)
+        val folder = PhotoSaver.sanitizeFolder(request.template.effectivePhotoFolder()).ifEmpty { null }
+        val namingInput = PhotoNameGenerator.fromTemplate(
+            template = request.template,
+            category = request.category,
+            stickyValues = request.stickyValues,
+            measureValues = request.measureValues,
+            timeMillis = request.capturedAt
+        )
+        val baseName = PhotoNameGenerator.generateFileName(request.template.namingRule(), namingInput)
+        val desiredName = if (compressed) PhotoSaver.uniqueDisplayName(context, baseName, folder) else baseName
+        val savedName = if (compressed) PhotoSaver.saveAndResolveName(context, outFile, desiredName, folder) else null
+        val saved = savedName != null
 
         var recorded = false
-        if (saved) {
-            val keptOriginal = OriginalStore.save(context, request.sourceFile, name)
+        if (savedName != null) {
+            val origName = "orig_${request.capturedAt}_${UUID.randomUUID().toString().take(8)}.jpg"
+            val keptOriginal = OriginalStore.save(context, request.sourceFile, origName)
             val record = buildRecord(
                 request = request,
-                photoName = name,
-                originalName = if (keptOriginal) name else null
+                photoName = savedName,
+                photoFolder = folder,
+                originalName = if (keptOriginal) origName else null
             )
             recorded = RecordRepository.append(context, record)
             if (recorded) {
@@ -125,7 +137,7 @@ object CapturePhotoProcessor {
                 previous.putAll(request.measureValues)
                 TemplateRepository.rememberMeasureValues(context, request.template.id, previous)
             }
-            runCatching { OriginalStore.trim(context, setOf(name)) }
+            runCatching { OriginalStore.trim(context, setOf(origName)) }
         }
 
         runCatching { request.sourceFile.delete() }
@@ -139,7 +151,7 @@ object CapturePhotoProcessor {
             !recorded -> Status.RECORD_FAILED
             else -> Status.SUCCESS
         }
-        return Result(status, chainText)
+        return Result(status, chainText, savedName.orEmpty(), folder)
     }
 
     private fun chainageText(category: MeasureCategory, values: Map<String, String>): String {
@@ -150,6 +162,7 @@ object CapturePhotoProcessor {
     private fun buildRecord(
         request: Request,
         photoName: String,
+        photoFolder: String?,
         originalName: String?
     ): CaptureRecord {
         val template = request.template
@@ -180,6 +193,7 @@ object CapturePhotoProcessor {
             templateName = template.name,
             categoryName = category.name,
             photoName = photoName,
+            photoFolder = photoFolder,
             originalName = originalName,
             lat = request.lat,
             lon = request.lon,

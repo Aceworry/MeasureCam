@@ -29,6 +29,22 @@
         android:textColor="@color/text_secondary"
         android:textSize="@dimen/text_caption" />
 
+    <TextView
+        android:id="@+id/tv_save_preview"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_soft_panel"
+        android:ellipsize="middle"
+        android:maxLines="2"
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp"
+        android:textColor="@color/brand"
+        android:textSize="@dimen/text_caption"
+        android:visibility="gone" />
+
     <!-- 分类切换：同一测点可能要换部位拍，不退出面板就能切 -->
     <HorizontalScrollView
         android:id="@+id/scroll_category"

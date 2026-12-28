@@ -79,28 +79,10 @@ class TemplateListActivity : AppCompatActivity() {
     }
 
     private fun createTemplate() {
-        val list = TemplateRepository.load(this)
-        val template = CaptureTemplate(
-            name = getString(R.string.template_default_name, list.size + 1),
-            sticky = mutableListOf(StickyField(label = getString(R.string.template_default_sticky))),
-            categories = mutableListOf(
-                MeasureCategory(
-                    name = getString(R.string.template_default_category),
-                    fields = mutableListOf(
-                        FieldDef(
-                            label = getString(R.string.template_default_field),
-                            unit = "",
-                            type = FieldType.DECIMAL
-                        )
-                    )
-                )
-            )
+        startActivity(
+            Intent(this, TemplateEditActivity::class.java)
+                .putExtra(TemplateEditActivity.EXTRA_IS_NEW, true)
         )
-        if (!TemplateRepository.save(this, (list + template).toMutableList())) {
-            showToast(R.string.record_write_failed)
-            return
-        }
-        openEditor(template.id)
     }
 
     private fun openEditor(templateId: String) {

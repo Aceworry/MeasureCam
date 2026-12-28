@@ -9,7 +9,9 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
-import androidx.core.content.ContextCompat
+import android.widget.Toast
+import androidx.core.widget.doAfterTextChanged
+import com.google.android.material.chip.Chip
 import com.measurecam.R
 import com.measurecam.data.CaptureTemplate
 import com.measurecam.data.FieldAppearance
@@ -17,12 +19,16 @@ import com.measurecam.data.FieldDef
 import com.measurecam.data.FieldRole
 import com.measurecam.data.FieldType
 import com.measurecam.data.MeasureCategory
+import com.measurecam.data.PhotoNamingMode
+import com.measurecam.data.PhotoNamingRule
 import com.measurecam.data.ReadingRange
 import com.measurecam.data.StickyField
 import com.measurecam.databinding.ActivityTemplateEditBinding
 import com.measurecam.databinding.ItemCategoryEditBinding
 import com.measurecam.databinding.ItemMeasureEditBinding
 import com.measurecam.databinding.ItemStickyEditBinding
+import com.measurecam.storage.PhotoNameGenerator
+import com.measurecam.storage.PhotoSaver
 import com.measurecam.widget.DragOrder
 import com.measurecam.widget.StyleDialogs
 import com.measurecam.widget.ReadingDialogs
@@ -43,29 +49,240 @@ class TemplateFormBinder(
         context.getString(R.string.type_text)
     )
     private val countNames = Array(6) { context.getString(R.string.value_count_fmt, it + 1) }
+    private val separatorValues = listOf("_", "-", "", " ")
+    private val separatorNames = arrayOf(
+        context.getString(R.string.naming_sep_underscore),
+        context.getString(R.string.naming_sep_dash),
+        context.getString(R.string.naming_sep_none),
+        context.getString(R.string.naming_sep_space)
+    )
+    private val selectedNamingTokens = mutableListOf<String>()
+    private var renderedTokenOptions: List<PhotoNameGenerator.NamingTokenOption> = emptyList()
+    private var storageListenersAttached = false
+    private var bindingStorage = false
+    private val previewTimeMillis = System.currentTimeMillis()
 
     fun bind(template: CaptureTemplate) {
-        binding.etName.setText(template.name)
-        binding.etTitle.setText(template.title)
-        binding.cbTime.isChecked = template.showTime
-        binding.cbAddress.isChecked = template.showAddress
-        binding.cbAutoChainage.isChecked = template.autoChainage
-        binding.etAdvanceLimit.setText(template.advanceLimit().toString())
-        binding.etStep.setText(
-            if (template.chainageStep % 1.0 == 0.0) template.chainageStep.toInt().toString()
-            else template.chainageStep.toString()
+        bindingStorage = true
+        try {
+            binding.etName.setText(template.name)
+            binding.etTitle.setText(template.title)
+            binding.cbTime.isChecked = template.showTime
+            binding.cbAddress.isChecked = template.showAddress
+            binding.cbAutoChainage.isChecked = template.autoChainage
+            binding.etAdvanceLimit.setText(template.advanceLimit().toString())
+            binding.etStep.setText(
+                if (template.chainageStep % 1.0 == 0.0) template.chainageStep.toInt().toString()
+                else template.chainageStep.toString()
+            )
+
+            binding.containerSticky.removeAllViews()
+            template.stickyList().forEach { addStickyRow(it) }
+
+            binding.containerCategory.removeAllViews()
+            template.categoryList().forEach { addCategoryBlock(it) }
+
+            val sepAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, separatorNames)
+            sepAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            binding.spNamingSeparator.adapter = sepAdapter
+
+            val rule = template.namingRule()
+            binding.cbUseFolder.isChecked = template.useTemplateFolder
+            binding.etFolderName.setText(template.photoFolder.orEmpty())
+            binding.rgNamingMode.check(
+                when (rule.resolvedMode()) {
+                    PhotoNamingMode.DEFAULT -> R.id.rb_naming_default
+                    PhotoNamingMode.FIELDS -> R.id.rb_naming_fields
+                    PhotoNamingMode.CUSTOM -> R.id.rb_naming_custom
+                }
+            )
+            selectedNamingTokens.clear()
+            selectedNamingTokens.addAll(rule.tokenList())
+            val sepIndex = separatorValues.indexOf(rule.resolvedSeparator()).coerceAtLeast(0)
+            binding.spNamingSeparator.setSelection(sepIndex)
+            binding.cbNamingTimestamp.isChecked = rule.appendTimestamp
+            binding.etNamingPattern.setText(rule.resolvedPattern())
+        } finally {
+            bindingStorage = false
+        }
+
+        attachStorageListeners()
+        updateStorageVisibility()
+        renderedTokenOptions = emptyList()
+        syncNamingTokenChips()
+    }
+
+    private fun attachStorageListeners() {
+        if (storageListenersAttached) return
+        storageListenersAttached = true
+
+        binding.etName.doAfterTextChanged { if (!bindingStorage) updateStoragePreviews() }
+        binding.cbUseFolder.setOnCheckedChangeListener { _, _ ->
+            if (!bindingStorage) {
+                updateStorageVisibility()
+                updateStoragePreviews()
+            }
+        }
+        binding.etFolderName.doAfterTextChanged { if (!bindingStorage) updateStoragePreviews() }
+        binding.rgNamingMode.setOnCheckedChangeListener { _, _ ->
+            if (!bindingStorage) {
+                updateStorageVisibility()
+                updateStoragePreviews()
+            }
+        }
+        binding.spNamingSeparator.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!bindingStorage) updateStoragePreviews()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        binding.cbNamingTimestamp.setOnCheckedChangeListener { _, _ ->
+            if (!bindingStorage) updateStoragePreviews()
+        }
+        binding.etNamingPattern.doAfterTextChanged { if (!bindingStorage) updateStoragePreviews() }
+    }
+
+    private fun updateStorageVisibility() {
+        binding.panelFolderName.visibility = if (binding.cbUseFolder.isChecked) View.VISIBLE else View.GONE
+        val mode = currentNamingMode()
+        binding.panelNamingFields.visibility = if (mode == PhotoNamingMode.FIELDS) View.VISIBLE else View.GONE
+        binding.panelNamingCustom.visibility = if (mode == PhotoNamingMode.CUSTOM) View.VISIBLE else View.GONE
+    }
+
+    private fun currentNamingMode(): PhotoNamingMode = when (binding.rgNamingMode.checkedRadioButtonId) {
+        R.id.rb_naming_fields -> PhotoNamingMode.FIELDS
+        R.id.rb_naming_custom -> PhotoNamingMode.CUSTOM
+        else -> PhotoNamingMode.DEFAULT
+    }
+
+    private fun currentSeparator(): String =
+        separatorValues.getOrElse(binding.spNamingSeparator.selectedItemPosition) { "_" }
+
+    private fun collectStickyLabels(): List<String> {
+        val labels = mutableListOf<String>()
+        for (i in 0 until binding.containerSticky.childCount) {
+            val row = binding.containerSticky.getChildAt(i)
+            val label = row.findViewById<EditText>(R.id.et_label).text.toString().trim()
+            if (label.isNotEmpty()) labels.add(label)
+        }
+        return labels
+    }
+
+    private fun collectMeasureLabels(): List<String> {
+        val labels = mutableListOf<String>()
+        for (i in 0 until binding.containerCategory.childCount) {
+            val block = binding.containerCategory.getChildAt(i)
+            val fieldBox = block.findViewById<LinearLayout>(R.id.container_fields)
+            for (j in 0 until fieldBox.childCount) {
+                val row = fieldBox.getChildAt(j)
+                val label = row.findViewById<EditText>(R.id.et_label).text.toString().trim()
+                if (label.isNotEmpty()) labels.add(label)
+            }
+        }
+        return labels
+    }
+
+    private fun firstCategoryName(): String {
+        for (i in 0 until binding.containerCategory.childCount) {
+            val block = binding.containerCategory.getChildAt(i)
+            val name = block.findViewById<EditText>(R.id.et_cat_name).text.toString().trim()
+            if (name.isNotEmpty()) return name
+        }
+        return context.getString(R.string.template_default_category)
+    }
+
+    private fun syncNamingTokenChips() {
+        val options = PhotoNameGenerator.availableTokens(collectStickyLabels(), collectMeasureLabels())
+        if (options != renderedTokenOptions) {
+            renderedTokenOptions = options
+            binding.chipsNamingFields.removeAllViews()
+            binding.chipsCustomVars.removeAllViews()
+
+            options.forEach { option ->
+                val selectChip = Chip(context).apply {
+                    text = option.label
+                    isCheckable = true
+                    isCheckedIconVisible = true
+                    isChecked = option.token in selectedNamingTokens
+                    setEnsureMinTouchTargetSize(false)
+                    setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked) {
+                            if (option.token !in selectedNamingTokens) selectedNamingTokens.add(option.token)
+                        } else {
+                            selectedNamingTokens.remove(option.token)
+                        }
+                        updateStoragePreviews()
+                    }
+                }
+                binding.chipsNamingFields.addView(selectChip)
+
+                val insertChip = Chip(context).apply {
+                    text = option.placeholder
+                    isCheckable = false
+                    setEnsureMinTouchTargetSize(false)
+                    setOnClickListener { insertPlaceholder(option.placeholder) }
+                }
+                binding.chipsCustomVars.addView(insertChip)
+            }
+        }
+        updateStoragePreviews()
+    }
+
+    private fun insertPlaceholder(placeholder: String) {
+        val edit = binding.etNamingPattern
+        val editable = edit.text ?: return
+        val start = edit.selectionStart.coerceAtLeast(0)
+        val end = edit.selectionEnd.coerceAtLeast(0)
+        val min = minOf(start, end)
+        val max = maxOf(start, end)
+        editable.replace(min, max, placeholder)
+        edit.setSelection((min + placeholder.length).coerceAtMost(editable.length))
+        edit.requestFocus()
+    }
+
+    private fun currentNamingRule(): PhotoNamingRule {
+        val validTokens = renderedTokenOptions.map { it.token }.toSet()
+        val tokens = if (validTokens.isEmpty()) selectedNamingTokens.toList()
+        else selectedNamingTokens.filter { it in validTokens }
+        return PhotoNamingRule(
+            mode = currentNamingMode(),
+            selectedTokens = tokens,
+            separator = currentSeparator(),
+            appendTimestamp = binding.cbNamingTimestamp.isChecked,
+            customPattern = binding.etNamingPattern.text.toString().trim()
         )
+    }
 
-        binding.containerSticky.removeAllViews()
-        template.stickyList().forEach { addStickyRow(it) }
+    private fun updateStoragePreviews() {
+        val templateName = binding.etName.text.toString().trim().ifEmpty {
+            context.getString(R.string.template_unnamed)
+        }
+        val rawFolder = binding.etFolderName.text.toString().trim()
+        val folderText = if (binding.cbUseFolder.isChecked) {
+            val candidate = rawFolder.ifEmpty { templateName }
+            val safe = PhotoSaver.sanitizeFolder(candidate)
+            if (safe.isNotEmpty()) context.getString(R.string.folder_preview_fmt, safe)
+            else context.getString(R.string.folder_preview_root)
+        } else {
+            context.getString(R.string.folder_preview_root)
+        }
+        binding.tvFolderPreview.text = folderText
 
-        binding.containerCategory.removeAllViews()
-        template.categoryList().forEach { addCategoryBlock(it) }
+        val sample = PhotoNameGenerator.samplePreview(
+            rule = currentNamingRule(),
+            templateName = templateName,
+            stickyLabels = collectStickyLabels(),
+            measureLabels = collectMeasureLabels(),
+            categoryName = firstCategoryName(),
+            timeMillis = previewTimeMillis
+        )
+        binding.tvNamingPreview.text = context.getString(R.string.naming_preview_fmt, sample)
     }
 
     fun addStickyRow(field: StickyField) {
         val row = ItemStickyEditBinding.inflate(layoutInflater, binding.containerSticky, false)
         row.etLabel.setText(field.label)
+        row.etLabel.doAfterTextChanged { if (!bindingStorage) syncNamingTokenChips() }
         row.root.tag = field.id
         row.root.setTag(R.id.field_appearance, field.appearance)
         DragOrder.attachHandle(row.btnDrag, row.root, binding.containerSticky)
@@ -81,28 +298,34 @@ class TemplateFormBinder(
         }
         row.btnRemove.setOnClickListener {
             binding.containerSticky.removeView(row.root)
+            if (!bindingStorage) syncNamingTokenChips()
         }
         binding.containerSticky.addView(row.root)
+        if (!bindingStorage) syncNamingTokenChips()
     }
 
     fun addCategoryBlock(category: MeasureCategory) {
         val block = ItemCategoryEditBinding.inflate(layoutInflater, binding.containerCategory, false)
         block.etCatName.setText(category.name)
+        block.etCatName.doAfterTextChanged { if (!bindingStorage) updateStoragePreviews() }
         block.root.tag = category.id
         DragOrder.attachHandle(block.btnDrag, block.root, binding.containerCategory)
         block.btnRemoveCategory.setOnClickListener {
             binding.containerCategory.removeView(block.root)
+            if (!bindingStorage) syncNamingTokenChips()
         }
         block.btnAddField.setOnClickListener {
             addFieldRow(block.containerFields, FieldDef(label = ""))
         }
         category.fieldList().forEach { addFieldRow(block.containerFields, it) }
         binding.containerCategory.addView(block.root)
+        if (!bindingStorage) syncNamingTokenChips()
     }
 
     private fun addFieldRow(container: LinearLayout, field: FieldDef) {
         val row = ItemMeasureEditBinding.inflate(layoutInflater, container, false)
         row.etLabel.setText(field.label)
+        row.etLabel.doAfterTextChanged { if (!bindingStorage) syncNamingTokenChips() }
         row.etUnit.setText(field.unit)
         row.root.tag = field.id
         row.root.setTag(R.id.field_appearance, field.appearance)
@@ -119,7 +342,10 @@ class TemplateFormBinder(
                 row.root.setTag(R.id.field_appearance, updated)
             }
         }
-        row.btnRemove.setOnClickListener { container.removeView(row.root) }
+        row.btnRemove.setOnClickListener {
+            container.removeView(row.root)
+            if (!bindingStorage) syncNamingTokenChips()
+        }
 
         val typeAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, typeNames)
         typeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
@@ -178,6 +404,7 @@ class TemplateFormBinder(
         // 字段之间用柔和分隔线区分，避免拥挤感
         row.dividerTop.visibility = if (container.childCount > 0) View.VISIBLE else View.GONE
         container.addView(row.root)
+        if (!bindingStorage) syncNamingTokenChips()
     }
 
     /**
@@ -190,6 +417,27 @@ class TemplateFormBinder(
             binding.etAdvanceLimit.requestFocus()
             return null
         }
+
+        if (binding.cbUseFolder.isChecked) {
+            val rawFolder = binding.etFolderName.text.toString().trim()
+            if (rawFolder.isNotEmpty() && PhotoSaver.sanitizeFolder(rawFolder).isEmpty()) {
+                binding.etFolderName.error = context.getString(R.string.err_folder_name_invalid)
+                binding.etFolderName.requestFocus()
+                return null
+            }
+        }
+
+        val rule = currentNamingRule()
+        if (rule.resolvedMode() == PhotoNamingMode.FIELDS && rule.tokenList().isEmpty()) {
+            Toast.makeText(context, R.string.err_naming_fields_empty, Toast.LENGTH_SHORT).show()
+            return null
+        }
+        if (rule.resolvedMode() == PhotoNamingMode.CUSTOM && rule.resolvedPattern().isEmpty()) {
+            binding.etNamingPattern.error = context.getString(R.string.err_naming_pattern_empty)
+            binding.etNamingPattern.requestFocus()
+            return null
+        }
+
         return buildTemplate(base, limit)
     }
 
@@ -292,6 +540,10 @@ class TemplateFormBinder(
             )
         }
 
+        val rawFolder = binding.etFolderName.text.toString().trim()
+        val storedFolder = if (rawFolder.isEmpty()) null else PhotoSaver.sanitizeFolder(rawFolder).ifEmpty { null }
+        val namingRule = currentNamingRule()
+
         return base.copy(
             name = binding.etName.text.toString().trim().ifEmpty { context.getString(R.string.template_unnamed) },
             title = binding.etTitle.text.toString().trim(),
@@ -301,7 +553,10 @@ class TemplateFormBinder(
             chainageStep = binding.etStep.text.toString().trim().toDoubleOrNull() ?: 20.0,
             maxChainageAdvance = advanceLimit,
             sticky = newSticky,
-            categories = newCategories
+            categories = newCategories,
+            useTemplateFolder = binding.cbUseFolder.isChecked,
+            photoFolder = storedFolder,
+            photoNaming = namingRule
         )
     }
 }

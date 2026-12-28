@@ -64,8 +64,8 @@ object CsvExporter {
             require(records.isNotEmpty())
             partial.outputStream().buffered().use { output ->
                 if (withPhotos) {
-                    counts = writeBundle(output, records) { photo ->
-                        PhotoSaver.findUri(context, photo)?.let { uri ->
+                    counts = writeBundleWithFolders(output, records) { folder, photo ->
+                        PhotoSaver.findUri(context, photo, folder)?.let { uri ->
                             try { context.contentResolver.openInputStream(uri) }
                             catch (_: java.io.FileNotFoundException) { null }
                         }
@@ -85,29 +85,56 @@ object CsvExporter {
     }
 
     /** 每个成片只复制一次。缺图时仍保留该条 CSV 记录，并在包内列出原文件名。 */
-    internal fun writeBundle(output: OutputStream, records: List<CaptureRecord>, openPhoto: (String) -> InputStream?): Pair<Int, Int> {
-        val included = mutableSetOf<String>()
+    internal fun writeBundle(output: OutputStream, records: List<CaptureRecord>, openPhoto: (String) -> InputStream?): Pair<Int, Int> =
+        writeBundleWithFolders(output, records) { _, photo -> openPhoto(photo) }
+
+    /** 支持按模板子文件夹归档打包，避免不同子目录下同名照片冲突。 */
+    internal fun writeBundleWithFolders(
+        output: OutputStream,
+        records: List<CaptureRecord>,
+        openPhoto: (folder: String?, photo: String) -> InputStream?
+    ): Pair<Int, Int> {
+        fun isSafeSegment(segment: String): Boolean =
+            segment.isNotBlank() && segment != "." && segment != ".." &&
+                segment.none { it == '/' || it == '\\' || it == ':' || it.isISOControl() }
+
+        val included = mutableSetOf<Pair<String?, String>>()
         val missing = mutableListOf<String>()
         ZipOutputStream(output).use { zip ->
             zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-            for (name in records.map { it.photoName }.distinct()) {
-                val safe = name.isNotBlank() && name != "." && name != ".." &&
-                    name.none { it == '/' || it == '\\' || it == ':' || it.isISOControl() }
-                val photo = if (safe) openPhoto(name) else null
-                if (photo == null) { missing.add(name); continue }
+            val distinctKeys = records.map { r ->
+                val rawFolder = r.photoFolder?.takeIf { it.isNotBlank() }
+                rawFolder to r.photoName
+            }.distinct()
+
+            for ((rawFolder, name) in distinctKeys) {
+                val safeFolder = rawFolder?.takeIf { isSafeSegment(it) }
+                val folderValid = rawFolder == null || safeFolder != null
+                val relPath = if (safeFolder != null) "$safeFolder/$name" else name
+                val photo = if (folderValid && isSafeSegment(name)) openPhoto(safeFolder, name) else null
+                if (photo == null) { missing.add(relPath); continue }
                 photo.use {
-                    zip.putNextEntry(ZipEntry("照片/$name"))
-                    check(it.copyTo(zip) > 0) { "照片为空：$name" }
+                    zip.putNextEntry(ZipEntry("照片/$relPath"))
+                    check(it.copyTo(zip) > 0) { "照片为空：$relPath" }
                     zip.closeEntry()
                 }
-                included.add(name)
+                included.add(rawFolder to name)
             }
             fun textEntry(name: String, body: String) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(body.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
-            val csvRows = records.map { if (it.photoName in included) it.copy(photoName = "照片/${it.photoName}") else it }
+            val csvRows = records.map { r ->
+                val rawFolder = r.photoFolder?.takeIf { it.isNotBlank() }
+                val key = rawFolder to r.photoName
+                if (key in included) {
+                    val relPath = if (rawFolder != null) "$rawFolder/${r.photoName}" else r.photoName
+                    r.copy(photoName = "照片/$relPath", photoFolder = null)
+                } else {
+                    r
+                }
+            }
             textEntry("记录.csv", BOM + build(csvRows))
             if (missing.isNotEmpty()) textEntry("缺失照片.txt", missing.joinToString("\r\n"))
         }
@@ -213,7 +240,10 @@ object CsvExporter {
             row.add(r.lat?.let { String.format(Locale.US, "%.7f", it) } ?: "")
             row.add(r.lon?.let { String.format(Locale.US, "%.7f", it) } ?: "")
             row.add(r.address.orEmpty())
-            row.add(r.photoName)
+            row.add(
+                if (r.photoFolder.isNullOrBlank()) r.photoName
+                else "${r.photoFolder}/${r.photoName}"
+            )
             row.add(if (r.imported()) "导入" else "拍摄")
             row.add(r.weather.orEmpty())
 

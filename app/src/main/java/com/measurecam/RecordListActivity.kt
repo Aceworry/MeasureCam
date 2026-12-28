@@ -346,7 +346,7 @@ class RecordListActivity : AppCompatActivity() {
             var photoFailures = 0
             if (removed > 0) {
                 targets.forEach { r ->
-                    if (withPhoto && !PhotoSaver.deleteByName(this, r.photoName)) photoFailures++
+                    if (withPhoto && !PhotoSaver.deleteByName(this, r.photoName, r.photoFolder)) photoFailures++
                     OriginalStore.delete(this, r.originalName)
                 }
             }
@@ -375,7 +375,7 @@ class RecordListActivity : AppCompatActivity() {
     }
 
     private fun openPhoto(record: CaptureRecord) {
-        val uri = PhotoSaver.findUri(this, record.photoName)
+        val uri = PhotoSaver.findUri(this, record.photoName, record.photoFolder)
         if (uri == null) {
             showToast(R.string.photo_missing)
             return

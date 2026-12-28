@@ -22,7 +22,7 @@ data class RecordFilter(
             (category == null || r.categoryName == category) && r.timeMillis >= since &&
                 (terms.isEmpty() || buildString {
                     append(r.chainage).append(' ').append(r.templateName).append(' ')
-                    append(r.categoryName).append(' ').append(r.photoName).append(' ')
+                    append(r.categoryName).append(' ').append(r.photoFolder.orEmpty()).append(' ').append(r.photoName).append(' ')
                     append(r.address.orEmpty()).append(' ')
                     (r.stickyList() + r.fieldList()).forEach {
                         append(it.label).append(' ').append(it.valueList().joinToString(" ")).append(' ')

@@ -17,8 +17,8 @@ import com.measurecam.render.WatermarkRenderer
 import com.measurecam.util.ImageLoader
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * 把相册里已有的照片导入成一条「图-数」记录。
@@ -86,7 +86,17 @@ class PhotoImporter(private val context: Context) {
 
         val bitmap = ImageLoader.load(context, uri) ?: return null
 
-        val name = uniqueName(buildName(takenAt))
+        val folder = PhotoSaver.sanitizeFolder(template.effectivePhotoFolder()).ifEmpty { null }
+        val namingInput = PhotoNameGenerator.fromTemplate(
+            template = template,
+            category = category,
+            stickyValues = stickyValues,
+            measureValues = emptyMap(),
+            timeMillis = takenAt
+        )
+        val baseName = PhotoNameGenerator.generateFileName(template.namingRule(), namingInput)
+        val desiredName = PhotoSaver.uniqueDisplayName(context, baseName, folder)
+        val origName = "orig_${takenAt}_${UUID.randomUUID().toString().take(8)}.jpg"
         val meta = CaptureMetaFactory.fromTemplate(
             template = template,
             category = category,
@@ -100,17 +110,17 @@ class PhotoImporter(private val context: Context) {
         )
 
         // 1) 先留无水印基底。后面用户要改数值，只能从这张重画
-        val tmpOriginal = File(context.cacheDir, "imp_src_$name")
+        val tmpOriginal = File(context.cacheDir, "imp_src_$origName")
         val keptOriginal = runCatching {
             tmpOriginal.outputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
-        }.getOrDefault(false) && OriginalStore.save(context, tmpOriginal, name)
+        }.getOrDefault(false) && OriginalStore.save(context, tmpOriginal, origName)
         runCatching { tmpOriginal.delete() }
 
         // 2) 渲染成片
         val rendered = WatermarkRenderer.render(bitmap, meta, anchor, wmScale, template.watermarkPosition)
-        val tmpOut = File(context.cacheDir, "imp_out_$name")
+        val tmpOut = File(context.cacheDir, "imp_out_$origName")
         val compressed = runCatching {
             tmpOut.outputStream().use { out ->
                 rendered.compress(Bitmap.CompressFormat.JPEG, 95, out)
@@ -118,15 +128,15 @@ class PhotoImporter(private val context: Context) {
         }.getOrDefault(false)
 
         if (compressed) PhotoExifWriter.write(tmpOut, meta, resetOrientation = true)
-        val saved = compressed && PhotoSaver.save(context, tmpOut, name)
+        val savedName = if (compressed) PhotoSaver.saveAndResolveName(context, tmpOut, desiredName, folder) else null
 
         runCatching { tmpOut.delete() }
         if (rendered !== bitmap) runCatching { rendered.recycle() }
         runCatching { bitmap.recycle() }
 
-        if (!saved) {
+        if (savedName == null) {
             // 成片没写进相册，基底也别留，否则 originals 里会攒一堆孤儿
-            if (keptOriginal) OriginalStore.delete(context, name)
+            if (keptOriginal) OriginalStore.delete(context, origName)
             return null
         }
 
@@ -156,9 +166,10 @@ class PhotoImporter(private val context: Context) {
             templateId = template.id,
             templateName = template.name,
             categoryName = category.name,
-            photoName = name,
+            photoName = savedName,
+            photoFolder = folder,
             source = SOURCE_IMPORT,
-            originalName = if (keptOriginal) name else null,
+            originalName = if (keptOriginal) origName else null,
             lat = lat,
             lon = lon,
             address = null,
@@ -176,11 +187,11 @@ class PhotoImporter(private val context: Context) {
             watermarkStyle = template.watermarkStyle
         )
         if (!RecordRepository.append(context, record)) {
-            PhotoSaver.deleteByName(context, name)
-            OriginalStore.delete(context, name)
+            PhotoSaver.deleteByName(context, savedName, folder)
+            OriginalStore.delete(context, origName)
             return null
         }
-        OriginalStore.trim(context, setOf(name))
+        OriginalStore.trim(context, setOf(origName))
         return record
     }
 
@@ -223,30 +234,6 @@ class PhotoImporter(private val context: Context) {
         return runCatching {
             SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).parse(text)?.time
         }.getOrNull()
-    }
-
-    // ---------------- 命名 ----------------
-
-    private fun buildName(takenAt: Long): String =
-        "MC_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(takenAt)) + ".jpg"
-
-    /**
-     * 重名会让后续"覆盖相册里那张"失效：MediaStore 遇到同名会自己改成 "xxx (1).jpg"，
-     * 而 findUri 按 DISPLAY_NAME 精确查，之后就永远找不到、编辑保存会另插一张。
-     * 所以入库前先确保这个名字是干净的。
-     */
-    private fun uniqueName(base: String): String {
-        val stem = base.removeSuffix(".jpg")
-        var candidate = base
-        var i = 2
-        while (i < 1000 &&
-            (OriginalStore.exists(context, candidate) ||
-                PhotoSaver.findUri(context, candidate) != null)
-        ) {
-            candidate = "${stem}_$i.jpg"
-            i++
-        }
-        return candidate
     }
 
     // ---------------- 常驻字段 ----------------

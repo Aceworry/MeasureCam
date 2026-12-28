@@ -46,6 +46,9 @@ class RecordListAdapter(
 
         val metaParts = ArrayList<String>()
         if (record.imported()) metaParts.add(ctx.getString(R.string.import_tag))
+        record.photoFolder?.takeIf { it.isNotBlank() }?.let { folder ->
+            metaParts.add(ctx.getString(R.string.record_folder_fmt, folder))
+        }
         record.stickyList().forEach { field ->
             val first = field.valueList().firstOrNull().orEmpty()
             if (first.isNotBlank()) metaParts.add(first)

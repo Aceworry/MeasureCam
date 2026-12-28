@@ -35,8 +35,8 @@ object RecordPhotoEditor {
         return runCatching { ImageLoader.load(file, PREVIEW_MAX_DIMENSION) }.getOrNull()
     }
 
-    fun loadFallbackPreview(context: Context, photoName: String): Bitmap? {
-        val uri = PhotoSaver.findUri(context, photoName) ?: return null
+    fun loadFallbackPreview(context: Context, photoName: String, photoFolder: String? = null): Bitmap? {
+        val uri = PhotoSaver.findUri(context, photoName, photoFolder) ?: return null
         return runCatching { ImageLoader.load(context, uri, PREVIEW_MAX_DIMENSION) }.getOrNull()
     }
 
@@ -102,7 +102,7 @@ object RecordPhotoEditor {
 
         if (compressed) PhotoExifWriter.write(tmp, meta)
 
-        val overwritten = compressed && PhotoSaver.overwrite(context, tmp, updated.photoName)
+        val overwritten = compressed && PhotoSaver.overwrite(context, tmp, updated.photoName, updated.photoFolder)
 
         runCatching { tmp.delete() }
         if (rendered !== src) runCatching { rendered.recycle() }

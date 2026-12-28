@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">图数相机</string>
     <string name="title_templates">模板</string>
+    <string name="title_template_new">新建模板</string>
     <string name="title_template_edit">编辑模板</string>
     <string name="title_records">记录</string>
     <string name="title_record_edit">修改记录</string>
@@ -25,6 +26,8 @@
     <string name="reuse_last">沿用上次数值</string>
     <string name="saved_toast">已保存到相册</string>
     <string name="saved_chainage_toast">已保存 · %1$s</string>
+    <string name="saved_detail_toast">已保存：%1$s</string>
+    <string name="saved_chainage_detail_toast">已保存 · %1$s\n%2$s</string>
     <string name="capture_discarded">已放弃这张</string>
     <string name="capture_failed">拍摄失败：%1$s</string>
     <string name="capture_read_failed">读取照片失败</string>
@@ -77,7 +80,40 @@
     <string name="confirm_delete_msg">确定删除「%1$s」？</string>
     <string name="keep_one_template">至少要保留一个模板</string>
     <string name="template_saved">模板已保存</string>
+    <string name="template_saved_with_folder">模板已保存 · 文件夹：Pictures/图数相机/%1$s/</string>
+    <string name="template_saved_folder_failed">模板已保存，但自动创建文件夹失败：%1$s</string>
     <string name="summary_fmt">%1$d 项常驻 · %2$d 个分类 · %3$d 项数值</string>
+    <string name="summary_folder_fmt">文件夹：%1$s</string>
+    <string name="summary_naming_fields">命名：按字段</string>
+    <string name="summary_naming_custom">命名：自定义</string>
+    <string name="record_folder_fmt">目录 %1$s</string>
+
+    <!-- 保存文件夹与图片命名 -->
+    <string name="template_storage_section">保存文件夹与图片命名</string>
+    <string name="label_use_template_folder">为该模板自动创建独立文件夹</string>
+    <string name="label_folder_name">文件夹名称（留空则跟随模板名称）</string>
+    <string name="hint_folder_name">例如：东堤工程</string>
+    <string name="folder_preview_fmt">保存位置：Pictures/图数相机/%1$s/</string>
+    <string name="folder_preview_root">保存位置：Pictures/图数相机/（默认根目录）</string>
+    <string name="label_naming_mode">图片命名规则</string>
+    <string name="naming_mode_default">默认时间戳（MC_时间.jpg）</string>
+    <string name="naming_mode_fields">按选择的字段自动命名</string>
+    <string name="naming_mode_custom">自定义命名规则</string>
+    <string name="naming_fields_hint">按勾选顺序拼接文件名；空字段会自动跳过，全部为空时回落为时间戳：</string>
+    <string name="naming_separator_label">字段分隔符</string>
+    <string name="naming_sep_underscore">下划线（_）</string>
+    <string name="naming_sep_dash">短横线（-）</string>
+    <string name="naming_sep_none">无分隔符</string>
+    <string name="naming_sep_space">空格</string>
+    <string name="naming_append_time">末尾附带日期时间</string>
+    <string name="naming_custom_label">命名模板（可用 {变量} 占位）</string>
+    <string name="naming_custom_hint">例如：{项目名称}_{分类}_{测点桩号}_{日期}</string>
+    <string name="naming_custom_vars_hint">点击下方变量插入到光标处：</string>
+    <string name="naming_preview_fmt">文件名预览：%1$s</string>
+    <string name="err_folder_name_invalid">文件夹名称不能只包含特殊字符</string>
+    <string name="err_naming_fields_empty">请至少勾选一个用于命名的字段</string>
+    <string name="err_naming_pattern_empty">请输入自定义命名规则</string>
+    <string name="save_preview_fmt">保存为：%1$s</string>
 
     <string name="perm_camera_title">需要相机权限</string>
     <string name="perm_camera_msg">拍照记录需要相机权限。请到系统设置里允许「图数相机」使用相机，返回后会自动恢复取景。</string>

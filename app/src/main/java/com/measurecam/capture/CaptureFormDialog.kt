@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -23,8 +24,11 @@ import com.measurecam.data.CaptureTemplate
 import com.measurecam.data.FieldDef
 import com.measurecam.data.FieldType
 import com.measurecam.data.MeasureCategory
+import com.measurecam.data.PhotoNamingMode
 import com.measurecam.databinding.DialogCaptureFormBinding
 import com.measurecam.databinding.ItemMeasureFieldBinding
+import com.measurecam.storage.PhotoNameGenerator
+import com.measurecam.storage.PhotoSaver
 import com.measurecam.ui.applyFieldInputType
 import com.measurecam.ui.applySelectAllOnTap
 import com.measurecam.ui.createSelectableChip
@@ -47,7 +51,9 @@ class CaptureFormDialog(
     private val chainageNote: String,
     private val lastChainage: Double?,
     private val onConfirmed: (categoryId: String, values: Map<String, String>) -> Unit,
-    private val onCancelled: () -> Unit = {}
+    private val onCancelled: () -> Unit = {},
+    private val stickyValues: Map<String, String> = emptyMap(),
+    private val capturedAt: Long = System.currentTimeMillis()
 ) : Dialog(context) {
 
     private val binding = DialogCaptureFormBinding.inflate(LayoutInflater.from(context))
@@ -149,7 +155,10 @@ class CaptureFormDialog(
 
             for (i in 0 until slots) {
                 val et = makeEditor(field, i, slots)
-                et.doAfterTextChanged { et.error = warning(field, i, it.toString()) }
+                et.doAfterTextChanged {
+                    et.error = warning(field, i, it.toString())
+                    updateSavePreview()
+                }
                 et.setText(values.getOrElse(i) { "" })
                 if (field.isChainage()) et.setSelection(0, et.text.length)
                 row.valueRow.addView(et)
@@ -186,6 +195,8 @@ class CaptureFormDialog(
             }
             editors.add(et)
         }
+
+        updateSavePreview()
 
         if (isShowing) {
             val first = editors.firstOrNull()
@@ -281,6 +292,36 @@ class CaptureFormDialog(
             context.getString(R.string.reused_count, filled)
         }
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateSavePreview() {
+        val folder = PhotoSaver.sanitizeFolder(template.effectivePhotoFolder()).ifEmpty { null }
+        val mode = template.namingRule().resolvedMode()
+        if (folder == null && mode == PhotoNamingMode.DEFAULT) {
+            binding.tvSavePreview.visibility = View.GONE
+            return
+        }
+        val currentValues = LinkedHashMap<String, String>()
+        var cursor = 0
+        category.activeFields().forEach { field ->
+            val slots = field.slots()
+            val parts = (0 until slots).map { offset ->
+                editors.getOrNull(cursor + offset)?.text?.toString()?.trim().orEmpty()
+            }
+            cursor += slots
+            currentValues[field.id] = field.joinValues(parts)
+        }
+        val input = PhotoNameGenerator.fromTemplate(
+            template = template,
+            category = category,
+            stickyValues = stickyValues,
+            measureValues = currentValues,
+            timeMillis = capturedAt
+        )
+        val fileName = PhotoNameGenerator.generateFileName(template.namingRule(), input)
+        val target = if (folder != null) "$folder/$fileName" else fileName
+        binding.tvSavePreview.text = context.getString(R.string.save_preview_fmt, target)
+        binding.tvSavePreview.visibility = View.VISIBLE
     }
 
     private fun warning(field: FieldDef, slot: Int, value: String): String? {

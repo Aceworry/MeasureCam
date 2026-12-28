@@ -24,10 +24,18 @@ import android.text.InputType
 import android.util.AtomicFile
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.LinearLayout
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.measurecam.capture.CapturePhotoProcessor
+import com.measurecam.render.CaptureMetaFactory
+import com.measurecam.storage.CsvExporter
+import com.measurecam.storage.RecordPhotoEditor
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -104,6 +112,8 @@ class WorkflowInstrumentation : Instrumentation() {
             test("camera controls stay fixed and JPEG follows capture orientation") { rotationChecks() }
             test("zoom badge fully visible inside control") { zoomBoundsChecks() }
             test("template library and fixed save action") { templateScreenChecks() }
+            closeActivity()
+            test("new template creates folder and saves named photos") { templateFolderAndNamingChecks() }
             closeActivity()
             test("per-field spans and background opacity render") { styleRenderChecks() }
             test("watermark settings and field format dialogs") { styleDialogChecks() }
@@ -459,6 +469,258 @@ class WorkflowInstrumentation : Instrumentation() {
             val pixels = IntArray(bmp.width * bmp.height); bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
             check(pixels.any { Color.alpha(it) > 0 })
         } finally { bmp.recycle() }
+    }
+
+    private fun writeTempJpeg(name: String, color: Int): File {
+        val file = File(targetContext.cacheDir, name)
+        val bmp = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        try {
+            file.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        } finally {
+            bmp.recycle()
+        }
+        return file
+    }
+
+    private fun templateFolderAndNamingChecks() {
+        val existingIds = TemplateRepository.load(targetContext).map { it.id }.toSet()
+        val folderName = "验收目录_${marker.takeLast(6)}"
+        val createdRecordIds = mutableListOf<String>()
+        val createdPhotos = mutableListOf<Pair<String?, String>>()
+        val createdOriginals = mutableListOf<String?>()
+        val createdExportFiles = mutableListOf<File>()
+        val createdDownloadNames = mutableListOf<String>()
+        var createdTemplateId: String? = null
+        var previewDialog: CaptureFormDialog? = null
+
+        try {
+            // 1. 从模板列表点击新建，验证默认勾选独立文件夹、字段多选命名和实时预览
+            val listAct = open(TemplateListActivity::class.java)
+            resumed = null
+            runOnMainSync { listAct.findViewById<View>(R.id.fab_add).performClick() }
+            await { resumed is TemplateEditActivity }
+            val editAct = resumed as TemplateEditActivity
+            activity = editAct
+
+            runOnMainSync {
+                val cbFolder = editAct.findViewById<CheckBox>(R.id.cb_use_folder)
+                check(cbFolder.isChecked) { "New template should enable folder by default" }
+                editAct.findViewById<EditText>(R.id.et_name).setText(folderName)
+                editAct.findViewById<RadioButton>(R.id.rb_naming_fields).isChecked = true
+                val chipGroup = editAct.findViewById<ChipGroup>(R.id.chips_naming_fields)
+                val targetLabels = listOf("项目名称", "分类", "读数")
+                targetLabels.forEach { target ->
+                    var matched = false
+                    for (i in 0 until chipGroup.childCount) {
+                        val chip = chipGroup.getChildAt(i) as? Chip ?: continue
+                        if (chip.text?.toString() == target) {
+                            chip.isChecked = true
+                            matched = true
+                            break
+                        }
+                    }
+                    check(matched) { "Missing naming chip: $target" }
+                }
+                val folderPreview = editAct.findViewById<TextView>(R.id.tv_folder_preview).text.toString()
+                val namePreview = editAct.findViewById<TextView>(R.id.tv_naming_preview).text.toString()
+                check(folderPreview.contains(folderName)) { "Unexpected folder preview: $folderPreview" }
+                check(namePreview.contains("东堤工程_默认分类_100.jpg")) { "Unexpected naming preview: $namePreview" }
+                val storageCard = editAct.findViewById<View>(R.id.cb_use_folder).parent as View
+                storageCard.requestRectangleOnScreen(Rect(0, 0, storageCard.width, minOf(storageCard.height, 900)), true)
+            }
+            screenshot("new-template-naming-ui.png")
+
+            runOnMainSync { editAct.findViewById<View>(R.id.btn_save).performClick() }
+            await { editAct.isFinishing }
+            activity = null
+            runOnMainSync { listAct.finish() }
+            waitForIdleSync()
+
+            // 验证模板已持久化
+            val savedTemplate = TemplateRepository.load(targetContext)
+                .firstOrNull { it.id !in existingIds && it.name == folderName }
+                ?: error("New template was not saved")
+            createdTemplateId = savedTemplate.id
+            check(savedTemplate.useTemplateFolder)
+            check(savedTemplate.effectivePhotoFolder() == folderName)
+            check(savedTemplate.namingRule().resolvedMode() == PhotoNamingMode.FIELDS)
+
+            // 轮询等待后台 ensureFolder 完成，并记录拍照前目录是否存在
+            val folderDir = File("/storage/emulated/0/Pictures/图数相机/$folderName")
+            val dirDeadline = System.currentTimeMillis() + 3000L
+            while (!folderDir.isDirectory && System.currentTimeMillis() < dirDeadline) {
+                Thread.sleep(100)
+            }
+            val dirExistsBeforeCapture = folderDir.isDirectory
+            resultLines.add("INFO: folder_exists_before_capture=$dirExistsBeforeCapture path=${folderDir.absolutePath}")
+
+            val category = savedTemplate.activeCategories().first()
+            val stickyField = savedTemplate.activeSticky().first()
+            val measureField = category.activeFields().first()
+            val stickyValues = mapOf(stickyField.id to "东堤项目")
+            val measureValues = mapOf(measureField.id to "850")
+            val baseTime = System.currentTimeMillis()
+
+            // 2. 用例 A：FIELDS 模式拍照命名与子目录归档
+            val reqA = CapturePhotoProcessor.Request(
+                sourceFile = writeTempJpeg("${marker}_a.jpg", Color.rgb(40, 120, 80)),
+                template = savedTemplate,
+                category = category,
+                stickyValues = stickyValues,
+                measureValues = measureValues,
+                capturedAt = baseTime,
+                lat = null,
+                lon = null,
+                address = null,
+                weather = null,
+                moveMeters = null,
+                pendingDecode = null
+            )
+            val resA = CapturePhotoProcessor.process(targetContext, reqA)
+            check(resA.status == CapturePhotoProcessor.Status.SUCCESS) { "Case A failed: ${resA.status}" }
+            check(resA.photoFolder == folderName) { "Case A folder mismatch: ${resA.photoFolder}" }
+            check(resA.photoName == "东堤项目_默认分类_850.jpg") { "Case A name mismatch: ${resA.photoName}" }
+            createdPhotos.add(resA.photoFolder to resA.photoName)
+
+            val recA = RecordRepository.load(targetContext)
+                .firstOrNull { it.photoFolder == folderName && it.photoName == resA.photoName }
+                ?: error("Record A missing")
+            createdRecordIds.add(recA.id)
+            createdOriginals.add(recA.originalName)
+
+            val uriA = PhotoSaver.findUri(targetContext, resA.photoName, folderName)
+                ?: error("Photo A not found in MediaStore")
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                targetContext.contentResolver.query(uriA, arrayOf("is_pending", "relative_path"), null, null, null)!!.use {
+                    check(it.moveToFirst() && it.getInt(0) == 0)
+                    check(it.getString(1).trimEnd('/') == "Pictures/图数相机/$folderName") {
+                        "Unexpected relative_path: ${it.getString(1)}"
+                    }
+                }
+            }
+            val dirExistsAfterCapture = folderDir.isDirectory
+            check(dirExistsAfterCapture) { "Folder directory missing after capture: ${folderDir.absolutePath}" }
+            resultLines.add("INFO: folder_exists_after_capture=$dirExistsAfterCapture")
+
+            // 3. 用例 B：同目录防重名，且原图各自独立
+            val reqB = reqA.copy(
+                sourceFile = writeTempJpeg("${marker}_b.jpg", Color.rgb(60, 100, 140)),
+                capturedAt = baseTime + 1000
+            )
+            val resB = CapturePhotoProcessor.process(targetContext, reqB)
+            check(resB.status == CapturePhotoProcessor.Status.SUCCESS)
+            check(resB.photoFolder == folderName)
+            check(resB.photoName == "东堤项目_默认分类_850_2.jpg") { "Case B dedup name mismatch: ${resB.photoName}" }
+            createdPhotos.add(resB.photoFolder to resB.photoName)
+
+            val recB = RecordRepository.load(targetContext)
+                .firstOrNull { it.photoFolder == folderName && it.photoName == resB.photoName }
+                ?: error("Record B missing")
+            createdRecordIds.add(recB.id)
+            createdOriginals.add(recB.originalName)
+            check(!recA.originalName.isNullOrBlank() && !recB.originalName.isNullOrBlank() && recA.originalName != recB.originalName) {
+                "Original names should be distinct: ${recA.originalName} vs ${recB.originalName}"
+            }
+
+            // 4. 用例 C：CUSTOM 自定义规则
+            val customTemplate = savedTemplate.copy(
+                photoNaming = PhotoNamingRule(
+                    mode = PhotoNamingMode.CUSTOM,
+                    customPattern = "{项目名称}-{分类}-{读数}"
+                )
+            )
+            val reqC = reqA.copy(
+                sourceFile = writeTempJpeg("${marker}_c.jpg", Color.rgb(120, 90, 50)),
+                template = customTemplate,
+                capturedAt = baseTime + 2000
+            )
+            val resC = CapturePhotoProcessor.process(targetContext, reqC)
+            check(resC.status == CapturePhotoProcessor.Status.SUCCESS)
+            check(resC.photoFolder == folderName)
+            check(resC.photoName == "东堤项目-默认分类-850.jpg") { "Case C name mismatch: ${resC.photoName}" }
+            createdPhotos.add(resC.photoFolder to resC.photoName)
+
+            val recC = RecordRepository.load(targetContext)
+                .firstOrNull { it.photoFolder == folderName && it.photoName == resC.photoName }
+                ?: error("Record C missing")
+            createdRecordIds.add(recC.id)
+            createdOriginals.add(recC.originalName)
+
+            // 5. 用例 D：编辑覆盖 + ZIP 整包导出
+            val updatedFields = recA.fieldList().map { it.copy(values = listOf("900")) }
+            val updatedA = recA.copy(fields = updatedFields)
+            val editMeta = CaptureMetaFactory.fromRecord(updatedA, updatedA.stickyList(), updatedFields, updatedA.watermarkStyle ?: WatermarkStyle())
+            val editOutcome = RecordPhotoEditor.saveEditedRecord(targetContext, updatedA, editMeta)
+            check(editOutcome == RecordPhotoEditor.SaveOutcome.SAVED) { "Edit overwrite failed: $editOutcome" }
+
+            val exportResult = CsvExporter.export(targetContext, listOf(updatedA, recC), withPhotos = true)
+            check(exportResult.ok && exportResult.photoCount == 2 && exportResult.missing == 0) {
+                "Export failed: $exportResult"
+            }
+            val exportFile = File(File(targetContext.getExternalFilesDir(null) ?: targetContext.filesDir, "export"), exportResult.fileName)
+            createdExportFiles.add(exportFile)
+            createdDownloadNames.add(exportResult.fileName)
+            ZipFile(exportFile).use { zip ->
+                val expectedA = "照片/$folderName/${resA.photoName}"
+                val expectedC = "照片/$folderName/${resC.photoName}"
+                check(zip.getEntry(expectedA) != null) { "Missing zip entry: $expectedA" }
+                check(zip.getEntry(expectedC) != null) { "Missing zip entry: $expectedC" }
+                val csv = zip.getInputStream(zip.getEntry("记录.csv")).bufferedReader().use { it.readText() }
+                check(csv.contains(expectedA) && csv.contains(expectedC)) { "CSV missing folder photo paths" }
+            }
+
+            // 6. 用例 E：速录面板实时预览路径与文件名
+            runOnMainSync {
+                previewDialog = CaptureFormDialog(
+                    context = cameraActivity!!,
+                    template = savedTemplate,
+                    initialCategoryId = category.id,
+                    lastValues = emptyMap(),
+                    chainagePrefill = "",
+                    chainageNote = "",
+                    lastChainage = null,
+                    onConfirmed = { _, _ -> },
+                    stickyValues = stickyValues,
+                    capturedAt = baseTime
+                ).apply { showForm() }
+            }
+            waitForIdleSync()
+            runOnMainSync {
+                val dlg = previewDialog!!
+                val preview = dlg.findViewById<TextView>(R.id.tv_save_preview)
+                check(preview.visibility == View.VISIBLE) { "Save preview should be visible" }
+                val formFields = edits(dlg.findViewById(R.id.fields_container))
+                formFields.first().setText("666")
+                val text = preview.text.toString()
+                check(text.contains("$folderName/东堤项目_默认分类_666.jpg")) {
+                    "Unexpected dialog preview: $text"
+                }
+            }
+            screenshot("capture-form-preview.png")
+            runOnMainSync { previewDialog?.dismiss() }
+            previewDialog = null
+        } finally {
+            previewDialog?.let { dlg -> runOnMainSync { if (dlg.isShowing) dlg.dismiss() } }
+            createdRecordIds.forEach { RecordRepository.delete(targetContext, it) }
+            createdOriginals.forEach { OriginalStore.delete(targetContext, it) }
+            createdPhotos.forEach { (folder, name) -> PhotoSaver.deleteByName(targetContext, name, folder) }
+            createdExportFiles.forEach { it.delete() }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                createdDownloadNames.forEach { name ->
+                    targetContext.contentResolver.delete(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        "_display_name = ? AND relative_path = ?",
+                        arrayOf(name, "Download/图数相机/")
+                    )
+                }
+            }
+            createdTemplateId?.let { tid ->
+                TemplateRepository.save(
+                    targetContext,
+                    TemplateRepository.load(targetContext).filter { it.id != tid }.toMutableList()
+                )
+            }
+        }
     }
 
     private fun templateScreenChecks() {

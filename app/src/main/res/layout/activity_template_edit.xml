@@ -87,6 +87,224 @@
                     app:iconGravity="textStart" />
             </LinearLayout>
 
+            <!-- 保存文件夹与图片命名卡片 -->
+            <LinearLayout style="@style/PanelSection">
+
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="@string/template_storage_section" />
+
+                <CheckBox
+                    android:id="@+id/cb_use_folder"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/touch_target_min"
+                    android:text="@string/label_use_template_folder"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/text_body" />
+
+                <LinearLayout
+                    android:id="@+id/panel_folder_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/FieldLabel"
+                        android:labelFor="@id/et_folder_name"
+                        android:text="@string/label_folder_name" />
+
+                    <EditText
+                        android:id="@+id/et_folder_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_value_box"
+                        android:hint="@string/hint_folder_name"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:paddingStart="@dimen/space_md"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_md"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_hint"
+                        android:textSize="@dimen/text_body" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_folder_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/text_caption" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/space_md"
+                    android:layout_marginBottom="@dimen/space_sm"
+                    android:background="@color/divider" />
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="@string/label_naming_mode" />
+
+                <RadioGroup
+                    android:id="@+id/rg_naming_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rb_naming_default"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:text="@string/naming_mode_default"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+
+                    <RadioButton
+                        android:id="@+id/rb_naming_fields"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:text="@string/naming_mode_fields"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+
+                    <RadioButton
+                        android:id="@+id/rb_naming_custom"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:text="@string/naming_mode_custom"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+                </RadioGroup>
+
+                <!-- 按字段选择模式 -->
+                <LinearLayout
+                    android:id="@+id/panel_naming_fields"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/naming_fields_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_caption" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chips_naming_fields"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingVertical="2dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/naming_separator_label"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_body" />
+
+                        <Spinner
+                            android:id="@+id/sp_naming_separator"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minHeight="@dimen/touch_target_min" />
+                    </LinearLayout>
+
+                    <CheckBox
+                        android:id="@+id/cb_naming_timestamp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:text="@string/naming_append_time"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_body" />
+                </LinearLayout>
+
+                <!-- 自定义规则模式 -->
+                <LinearLayout
+                    android:id="@+id/panel_naming_custom"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xs"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/FieldLabel"
+                        android:labelFor="@id/et_naming_pattern"
+                        android:text="@string/naming_custom_label" />
+
+                    <EditText
+                        android:id="@+id/et_naming_pattern"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_value_box"
+                        android:hint="@string/naming_custom_hint"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:minHeight="@dimen/touch_target_min"
+                        android:paddingStart="@dimen/space_md"
+                        android:paddingTop="@dimen/space_sm"
+                        android:paddingEnd="@dimen/space_md"
+                        android:paddingBottom="@dimen/space_sm"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_hint"
+                        android:textSize="@dimen/text_body" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
+                        android:text="@string/naming_custom_vars_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_caption" />
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chips_custom_vars"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_xs"
+                        app:chipSpacingHorizontal="6dp"
+                        app:chipSpacingVertical="2dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_naming_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:background="@drawable/bg_soft_panel"
+                    android:lineSpacingExtra="2dp"
+                    android:padding="@dimen/space_md"
+                    android:textColor="@color/brand"
+                    android:textSize="@dimen/text_caption" />
+            </LinearLayout>
+
             <!-- 自动信息卡片 -->
             <LinearLayout style="@style/PanelSection">
 

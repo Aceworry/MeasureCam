@@ -40,6 +40,7 @@ import com.measurecam.capture.WatermarkPreviewDragController
 import com.measurecam.data.AppPreferences
 import com.measurecam.data.CaptureTemplate
 import com.measurecam.data.MeasureCategory
+import com.measurecam.data.PhotoNamingMode
 import com.measurecam.data.StickyField
 import com.measurecam.data.TemplateRepository
 import com.measurecam.databinding.ActivityMainBinding
@@ -667,7 +668,9 @@ class MainActivity : AppCompatActivity() {
                 busy = false
                 setControlsEnabled(true)
                 showToast(R.string.capture_discarded)
-            }
+            },
+            stickyValues = AppPreferences.stickyValuesFor(this, currentTemplate),
+            capturedAt = capturedAt
         ).showForm()
     }
 
@@ -706,10 +709,20 @@ class MainActivity : AppCompatActivity() {
                     CapturePhotoProcessor.Status.SAVE_FAILED -> showToast(R.string.capture_save_failed)
                     CapturePhotoProcessor.Status.RECORD_FAILED -> showToast(R.string.capture_record_write_failed)
                     CapturePhotoProcessor.Status.SUCCESS -> {
-                        if (result.chainageText.isNotBlank()) {
-                            showToast(getString(R.string.saved_chainage_toast, result.chainageText))
+                        val customNaming = currentTemplate.namingRule().resolvedMode() != PhotoNamingMode.DEFAULT
+                        val savedTarget = if (!result.photoFolder.isNullOrBlank()) {
+                            "${result.photoFolder}/${result.photoName}"
                         } else {
-                            showToast(R.string.saved_toast)
+                            result.photoName
+                        }
+                        when {
+                            result.chainageText.isNotBlank() && (customNaming || !result.photoFolder.isNullOrBlank()) ->
+                                showToast(getString(R.string.saved_chainage_detail_toast, result.chainageText, savedTarget))
+                            result.chainageText.isNotBlank() ->
+                                showToast(getString(R.string.saved_chainage_toast, result.chainageText))
+                            customNaming || !result.photoFolder.isNullOrBlank() ->
+                                showToast(getString(R.string.saved_detail_toast, savedTarget))
+                            else -> showToast(R.string.saved_toast)
                         }
                     }
                 }
